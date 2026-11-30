@@ -231,8 +231,9 @@ namespace ShaoLu.Views
                 var step = steps[i];
                 if (step == null || !byUid.TryGetValue(step.Uid, out var node)) continue;
 
-                // 顺序连线：落到下一步
-                if (i + 1 < steps.Count && byUid.TryGetValue(steps[i + 1].Uid, out var next))
+                // 顺序连线：落到下一步；真、假两个分支都跳走时不画——那种配置下顺序执行根本走不到
+                if (!FlowGraphRules.HidesSequenceEdge(step.TrueGotoUid, step.FalseGotoUid, step.Uid)
+                    && i + 1 < steps.Count && byUid.TryGetValue(steps[i + 1].Uid, out var next))
                     edges.Add(new FlowEdge(node.Seq, next.In, SeqBrush, 1.4, _vm));
 
                 if (step.TrueGotoUid is Guid trueUid && blUid(trueUid, step.Uid) && byUid.TryGetValue(trueUid, out var trueNode))

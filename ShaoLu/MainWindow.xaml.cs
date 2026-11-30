@@ -805,6 +805,9 @@ namespace ShaoLu
                 mainViewModel.StepImageWorkDir = result.WorkDir;
                 _isDirty = false;
 
+                // 保存成功后同样记进「最近文件」：另存为的新文件马上就能从菜单里再打开
+                RecentFilesService.AddRecent(filePath);
+
                 // 保存成功反馈；缺失图片/落地失败必须显式告警，不能只报"成功"
                 string message = LanguageService.GetLocalizedString("SaveSuccess");
                 bool hasProblem = result.HasMissingImages || result.HasWarnings;

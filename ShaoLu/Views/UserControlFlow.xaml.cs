@@ -68,10 +68,6 @@ namespace ShaoLu.Views
         private const int RouteNodeLimit = 120;
         private const int RouteEdgeLimit = 200;
 
-        /// <summary>同向并线时最多错开几条车道，每条错开一点，避免两根线重叠</summary>
-        private const int RouteLaneCount = 3;
-        private const double RouteLaneGap = 6d;
-
         private readonly DispatcherTimer _routeTimer;
 
         public UserControlFlow()
@@ -353,7 +349,6 @@ namespace ShaoLu.Views
                 {
                     Edge = edge,
                     Source = source,
-                    StubStart = new Point(source.X + RouteStub, source.Y),
                 };
 
                 // 入口候选：卡片左/上/下边框各取几个位置，谁的路更短就用谁，避免竖直折返
@@ -369,42 +364,19 @@ namespace ShaoLu.Views
 
             if (jobs.Count == 0) return;
 
-            var terminals = new List<Point>();
-            foreach (var job in jobs)
-            {
-                terminals.Add(job.StubStart);
-                foreach (var candidate in job.Candidates) terminals.Add(candidate.Stub);
-            }
-
-            // 每条线从第 0 道开始试；若和已排好的线挤在同一条走廊上，就换下一道重新绕一次
-            var grids = new FlowRouteGrid[RouteLaneCount];
-            var accepted = new List<List<Point>>();
+            // 只建一张栅格、每条线各自取最短路：只保证绕开卡片，不再按车道错开同向重叠
+            var grid = FlowRouteGrid.Build(obstacles, RouteMargin, BuildTerminals(jobs));
 
             foreach (var job in jobs)
             {
                 RouteCandidate chosen = default(RouteCandidate);
                 List<Point> chosenPoints = null;
 
-                for (int lane = 0; lane < RouteLaneCount; lane++)
+                var best = SolveJob(grid, job, out var bestPoints);
+                if (bestPoints != null)
                 {
-                    if (grids[lane] == null)
-                        grids[lane] = FlowRouteGrid.Build(obstacles, RouteMargin + lane * RouteLaneGap, BuildTerminals(jobs, lane));
-
-                    var best = SolveJob(grids[lane], job, lane, out var bestPoints);
-                    if (bestPoints == null) continue;
-
-                    if (chosenPoints == null)
-                    {
-                        chosen = best;
-                        chosenPoints = bestPoints;
-                    }
-
-                    if (!OverlapsAny(bestPoints, accepted))
-                    {
-                        chosen = best;
-                        chosenPoints = bestPoints;
-                        break;
-                    }
+                    chosen = best;
+                    chosenPoints = bestPoints;
                 }
 
                 if (chosenPoints == null)
@@ -415,14 +387,13 @@ namespace ShaoLu.Views
                     chosenPoints = SimplePolyline(job.Edge, port);
                 }
 
-                accepted.Add(chosenPoints);
                 job.Edge.TargetPoint = chosen.Port;
                 job.Edge.TargetOrientation = chosen.Orientation;
                 job.Edge.ArrowDirection = chosen.Direction;
                 job.Edge.Points = ToCollection(chosenPoints);
             }
 
-            static RouteCandidate SolveJob(FlowRouteGrid grid, RouteJob job, int lane, out List<Point> points)
+            static RouteCandidate SolveJob(FlowRouteGrid grid, RouteJob job, out List<Point> points)
             {
                 RouteCandidate best = default(RouteCandidate);
                 points = null;
@@ -430,7 +401,7 @@ namespace ShaoLu.Views
 
                 foreach (var candidate in job.Candidates)
                 {
-                    var routed = grid.Solve(StubStartFor(job, lane), candidate.Stub);
+                    var routed = grid.Solve(StubStartFor(job), candidate.Stub);
                     if (routed == null) continue;
 
                     var path = new List<Point> { job.Source };
@@ -447,16 +418,6 @@ namespace ShaoLu.Views
                 }
 
                 return best;
-            }
-
-            static bool OverlapsAny(List<Point> path, List<List<Point>> others)
-            {
-                foreach (var other in others)
-                {
-                    if (SharesCorridor(path, other)) return true;
-                }
-
-                return false;
             }
 
             static bool IsUsable(Point point)
@@ -486,7 +447,6 @@ namespace ShaoLu.Views
         {
             public FlowEdge Edge { get; set; }
             public Point Source { get; set; }
-            public Point StubStart { get; set; }
             public List<RouteCandidate> Candidates { get; } = new List<RouteCandidate>();
         }
 
@@ -510,58 +470,21 @@ namespace ShaoLu.Views
         private static Rect CardBounds(FlowNode node)
             => new Rect(node.Location.X + NodeConnectorWidth, node.Location.Y, NodeWidth, NodeHeight);
 
-        /// <summary>出口先水平挣脱节点的那一段：每条线按自己的车道错开，避免同一起点出去的线挤在一条竖线上</summary>
-        private static Point StubStartFor(RouteJob job, int lane)
-            => new Point(job.Source.X + RouteStub + lane * RouteLaneGap, job.Source.Y);
+        /// <summary>出口先水平挣脱节点的那一段</summary>
+        private static Point StubStartFor(RouteJob job)
+            => new Point(job.Source.X + RouteStub, job.Source.Y);
 
-        /// <summary>每一条车道用到的所有端点，供栅格建线</summary>
-        private static List<Point> BuildTerminals(List<RouteJob> jobs, int lane)
+        /// <summary>所有线用到的端点（起点 + 入口候选），供栅格建线</summary>
+        private static List<Point> BuildTerminals(List<RouteJob> jobs)
         {
             var terminals = new List<Point>();
             foreach (var job in jobs)
             {
-                terminals.Add(StubStartFor(job, lane));
+                terminals.Add(StubStartFor(job));
                 foreach (var candidate in job.Candidates) terminals.Add(candidate.Stub);
             }
 
             return terminals;
-        }
-        /// <summary>两条折线是否有贴在一起走的同向线段</summary>
-        private static bool SharesCorridor(IReadOnlyList<Point> first, IReadOnlyList<Point> second)
-        {
-            for (int i = 1; i < first.Count; i++)
-            {
-                var a1 = first[i - 1];
-                var a2 = first[i];
-                bool aHorizontal = Math.Abs(a1.Y - a2.Y) < 0.5d;
-                bool aVertical = Math.Abs(a1.X - a2.X) < 0.5d;
-                if (!aHorizontal && !aVertical) continue;
-
-                for (int j = 1; j < second.Count; j++)
-                {
-                    var b1 = second[j - 1];
-                    var b2 = second[j];
-                    bool bHorizontal = Math.Abs(b1.Y - b2.Y) < 0.5d;
-                    bool bVertical = Math.Abs(b1.X - b2.X) < 0.5d;
-
-                    if (aHorizontal && bHorizontal)
-                    {
-                        if (Math.Abs(a1.Y - b1.Y) > 2d) continue;
-                        double overlap = Math.Min(Math.Max(a1.X, a2.X), Math.Max(b1.X, b2.X))
-                                         - Math.Max(Math.Min(a1.X, a2.X), Math.Min(b1.X, b2.X));
-                        if (overlap > 3d) return true;
-                    }
-                    else if (aVertical && bVertical)
-                    {
-                        if (Math.Abs(a1.X - b1.X) > 2d) continue;
-                        double overlap = Math.Min(Math.Max(a1.Y, a2.Y), Math.Max(b1.Y, b2.Y))
-                                         - Math.Max(Math.Min(a1.Y, a2.Y), Math.Min(b1.Y, b2.Y));
-                        if (overlap > 3d) return true;
-                    }
-                }
-            }
-
-            return false;
         }
         private static double PathLength(IReadOnlyList<Point> points)
         {

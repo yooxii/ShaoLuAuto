@@ -313,7 +313,9 @@ namespace ShaoLu.Viewmodels.AutomationStep
                         {
                             Header = AcbelUploadStep.Loc("AcbelRefScanResult", "扫码结果"),
                             StepUid = step.Uid,
-                            Kind = AcbelReferenceKind.ScanResult
+                            Kind = AcbelReferenceKind.ScanResult,
+                            // 必须带 Command：菜单项只认这一项，漏了会点了没反应、行里还是空文本
+                            Command = new RelayCommand(() => SetReference(step.Uid, AcbelReferenceKind.ScanResult))
                         });
                         AddTimeNodes(stepNode, step);
                         root.Children.Add(stepNode);

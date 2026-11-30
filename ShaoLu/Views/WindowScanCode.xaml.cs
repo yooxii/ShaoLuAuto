@@ -115,11 +115,22 @@ namespace ShaoLu.Views
             string text = e.Text ?? string.Empty;
             if (text.Length == 0) return;
 
-            // 条码里夹带的结束符（CR / LF / Tab）：不写进输入框，直接当成「扫完了」
-            if (text.IndexOfAny(ScannerTerminators) >= 0)
+            var (typed, hasTerminator) = SplitTerminators(text);
+            if (hasTerminator)
             {
+                // 条码和结束符可能是同一批输入（扫码枪一次性送入）：结束符前面那截要留下，
+                // 否则整批被丢掉，确认时读到的是空框，条码就丢了
                 e.Handled = true;
-                Confirm();
+                string combined = (CodeBox.Text ?? string.Empty) + typed;
+                if (combined.Length > 0)
+                {
+                    CodeBox.Text = combined;
+                    Confirm(combined);
+                }
+                else
+                {
+                    Confirm();
+                }
                 return;
             }
 
@@ -129,6 +140,18 @@ namespace ShaoLu.Views
             // 输入还在继续就重置静默计时；停下来 ScanIdleConfirmMs 后才判断要不要自动确认
             _idleTimer.Stop();
             _idleTimer.Start();
+        }
+
+        /// <summary>
+        /// 拆出「结束符之前的文本」和「有没有结束符」：CR / LF / Tab 都算结束符，
+        /// 一次输入里可能既有条码又有结束符（扫码枪成串送入）。
+        /// </summary>
+        internal static (string Text, bool HasTerminator) SplitTerminators(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return (string.Empty, false);
+
+            int cut = text.IndexOfAny(ScannerTerminators);
+            return cut < 0 ? (text, false) : (text.Substring(0, cut), true);
         }
 
         /// <summary>静默计时到点：字符够多、节奏够快（扫码枪），就自动确认关闭。</summary>
@@ -162,11 +185,10 @@ namespace ShaoLu.Views
         private void CodeBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
         {
             string raw = CodeBox.Text ?? string.Empty;
-            int cut = raw.IndexOfAny(ScannerTerminators);
-            if (cut < 0) return;
+            var (code, hasTerminator) = SplitTerminators(raw);
+            if (!hasTerminator) return;
 
             // 结束符之前的才是条码；剩下的内容写回输入框，避免把 \r\n 存进条码
-            string code = raw.Substring(0, cut);
             CodeBox.Text = code;
             Confirm(code);
         }

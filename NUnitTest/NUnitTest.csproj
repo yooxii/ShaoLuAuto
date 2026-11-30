@@ -55,6 +55,7 @@
     <Compile Include="StepExecutionContextTests.cs" />
     <Compile Include="FlowAutoLayoutTests.cs" />
     <Compile Include="DebugLogServiceTests.cs" />
+    <Compile Include="ScanReferenceTests.cs" />
     <Compile Include="GotoLimitTests.cs" />
     <Compile Include="FlowRouterTests.cs" />
     <Compile Include="StepsFileTests.cs" />

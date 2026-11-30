@@ -1,4 +1,4 @@
-using AcbelMes;
+﻿using AcbelMes;
 using NUnit.Framework;
 using ShaoLu.Models;
 using ShaoLu.Services;
@@ -51,6 +51,8 @@ namespace NUnitTest
             public readonly List<string> ProgramFiles = new List<string>();
             public readonly List<BasicInfoCall> BasicInfos = new List<BasicInfoCall>();
             public readonly List<BarcodeCall> BarcodeCalls = new List<BarcodeCall>();
+            /// <summary>调用顺序（open / basic / check / insert），用来断言步骤间的先后。</summary>
+            public readonly List<string> Sequence = new List<string>();
             public AcbelCallResult OpenResult = Ok("database");
             public int OpenCount;
             public int DisposeCount;
@@ -59,12 +61,14 @@ namespace NUnitTest
 
             public AcbelCallResult OpenDatabase()
             {
+                Sequence.Add("open");
                 OpenCount++;
                 return OpenResult;
             }
 
             public AcbelCallResult CheckBarcode(string barcode, string stationEmp)
             {
+                Sequence.Add("check");
                 BarcodeCalls.Add(new BarcodeCall { Barcode = barcode, StationEmp = stationEmp });
                 if (_checkResults.Count > 0)
                     return _checkResults.Dequeue();
@@ -73,6 +77,7 @@ namespace NUnitTest
 
             public AcbelCallResult SetBasicInfo(string workOrder, string stationEmp, string line)
             {
+                Sequence.Add("basic");
                 BasicInfos.Add(new BasicInfoCall { WorkOrder = workOrder, StationEmp = stationEmp, Line = line });
                 if (_basicResults.Count > 0)
                     return _basicResults.Dequeue();
@@ -81,6 +86,7 @@ namespace NUnitTest
 
             public AcbelCallResult InsertData(string uploadData, string programFile)
             {
+                Sequence.Add("insert");
                 Payloads.Add(uploadData);
                 ProgramFiles.Add(programFile);
                 if (_insertResults.Count > 0)
@@ -222,6 +228,7 @@ namespace NUnitTest
             Assert.That(step.LastResult, Is.Not.Null);
             Assert.That(step.LastResult.IsTrue, Is.False);
             Assert.That(_fake.OpenCount, Is.EqualTo(0));
+            Assert.That(_fake.BarcodeCalls.Count, Is.EqualTo(0), "基础资料没过就不校验条码");
             Assert.That(_fake.InsertCount, Is.EqualTo(0));
         }
 
@@ -372,24 +379,25 @@ namespace NUnitTest
             BarcodeCall check = _fake.BarcodeCalls.Single();
             Assert.That(check.Barcode, Is.EqualTo("O4769455"), "默认取第 4 段 INTERNAL_SR（单体条码）");
             Assert.That(check.StationEmp, Is.EqualTo("16521807605"), "校验值同样是站别+工号");
-            Assert.That(_fake.BasicInfos.Count, Is.EqualTo(1), "条码通过后照常写基础信息");
+            Assert.That(_fake.BasicInfos.Count, Is.EqualTo(1), "条码校验前先写基础信息");
             Assert.That(_fake.InsertCount, Is.EqualTo(1));
+            Assert.That(string.Join(">", _fake.Sequence), Is.EqualTo("open>basic>check>insert"),
+                "顺序：open → 写基础资料 → 校验条码 → 上传");
         }
 
         [Test]
-        public void 条码校验_业务卡控时判失败且不写基础信息不insert()
+        public void 条码校验_业务卡控时跳过并照常上传()
         {
             var step = CreateValidStep();
             _fake.EnqueueCheck(Ok("0}C038-MOI未掃掃完,不可以測試."));
 
             bool ok = step.RunAsync().GetAwaiter().GetResult();
 
-            Assert.That(ok, Is.False);
-            Assert.That(step.IsTrue, Is.False);
-            Assert.That(step.ErrorMessage, Does.Contain("C038"));
-            Assert.That(step.LastResult.ErrorMessage, Does.Contain("C038"));
-            Assert.That(_fake.BasicInfos.Count, Is.EqualTo(0), "条码没过就不该写基础信息");
-            Assert.That(_fake.InsertCount, Is.EqualTo(0));
+            Assert.That(ok, Is.True, "条码校验失败不阻断上传");
+            Assert.That(step.IsError, Is.False);
+            Assert.That(_fake.BasicInfos.Count, Is.EqualTo(1), "基础资料在条码校验之前已写好");
+            Assert.That(_fake.InsertCount, Is.EqualTo(1), "条码没过也照常上传");
+            Assert.That(string.Join(">", _fake.Sequence), Is.EqualTo("open>basic>check>insert"));
         }
 
         [Test]
@@ -428,7 +436,7 @@ namespace NUnitTest
         }
 
         [Test]
-        public void 条码校验_条码为空时判失败且不送校验()
+        public void 条码校验_条码为空时跳过校验照常上传()
         {
             var step = CreateValidStep();
             step.BarcodeRowIndex = AcbelInsertDataSpec.ByName("OUT_BARCODE").Index;
@@ -436,10 +444,37 @@ namespace NUnitTest
 
             bool ok = step.RunAsync().GetAwaiter().GetResult();
 
-            Assert.That(ok, Is.False);
-            Assert.That(step.ErrorMessage, Does.Contain("OUT_BARCODE"), "错误信息要指出是哪一段没填");
+            Assert.That(ok, Is.True, "条码为空只跳过校验，不阻断上传");
             Assert.That(_fake.BarcodeCalls.Count, Is.EqualTo(0), "空条码不送去校验");
-            Assert.That(_fake.InsertCount, Is.EqualTo(0));
+            Assert.That(_fake.InsertCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void 条码校验_内部异常两次都失败时跳过上传()
+        {
+            var step = CreateValidStep();
+            _fake.EnqueueCheck(Ok("2}調用函數CHKBAR_CODE錯誤 請重新調用此函數"),
+                Ok("2}調用函數CHKBAR_CODE錯誤 請重新調用此函數"));
+
+            bool ok = step.RunAsync().GetAwaiter().GetResult();
+
+            Assert.That(ok, Is.True);
+            Assert.That(_fake.BarcodeCalls.Count, Is.EqualTo(2), "2} 只重试一次");
+            Assert.That(_fake.InsertCount, Is.EqualTo(1), "重试后仍失败就跳过，继续上传");
+        }
+
+        [Test]
+        public void 条码校验_桥接不可用时重新打开数据库再上传()
+        {
+            var step = CreateValidStep();
+            _fake.EnqueueCheck(new AcbelCallResult { TransportOk = false, Error = "桥接进程已退出" });
+
+            bool ok = step.RunAsync().GetAwaiter().GetResult();
+
+            Assert.That(ok, Is.True, "条码校验时桥接挂了不阻断，重新连库后继续上传");
+            Assert.That(_fake.OpenCount, Is.EqualTo(2), "连接缓存作废后重新 open 一次");
+            Assert.That(_fake.DisposeCount, Is.EqualTo(1), "旧的桥接通道被释放");
+            Assert.That(_fake.InsertCount, Is.EqualTo(1));
         }
 
         [Test]

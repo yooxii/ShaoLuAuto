@@ -1,4 +1,4 @@
-﻿﻿using AcbelMes;
+using AcbelMes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ShaoLu.Models;
@@ -493,8 +493,8 @@ namespace ShaoLu.Viewmodels.AutomationStep
 
     /// <summary>
     /// 「上传Acbel」步骤：按字段规范组装 27 段上传资料，
-    /// 先调用 CHKBAR_CODE 校验条码、ACBEL_SET_BASIC_INFO 写入基础资料（工单/站别工号/线别），
-    /// 再调用 ACBEL_INSERT_DATA 写入 Acbel MES。失败不抛异常，返回 false 并带上错误信息。
+    /// 先 ACBEL_SET_BASIC_INFO 写入基础资料（工单/站别工号/线别），再 CHKBAR_CODE 校验条码（失败只告警、不阻断），
+    /// 最后调用 ACBEL_INSERT_DATA 写入 Acbel MES。失败不抛异常，返回 false 并带上错误信息。
     /// </summary>
     public sealed class AcbelUploadStep : AutomationStepBase
     {
@@ -845,12 +845,14 @@ namespace ShaoLu.Viewmodels.AutomationStep
 
         /// <summary>
         /// 校验条码（CHKBAR_CODE）：条码取「条码来源段」的当前值（含引用解析），站别+工号作为校验值。
-        /// 未勾选「上传前校验条码」时直接通过；勾了但条码为空按失败处理（不拿空条码去校验）。
-        /// 返回 false 时不再写基础信息、也不上传。
+        /// 未勾选「上传前校验条码」时直接通过；勾了但条码为空时不送校验。
+        /// **失败不阻断上传**：返回 false 表示「这一步没通过」，调用方记告警后继续上传；
+        /// connectionLost = 桥接进程挂了/超时（连接缓存需要作废重开）。
         /// </summary>
-        private bool EnsureBarcodeChecked(IAcbelBridgeChannel channel, out string error)
+        private bool EnsureBarcodeChecked(IAcbelBridgeChannel channel, out string error, out bool connectionLost)
         {
             error = null;
+            connectionLost = false;
             if (!CheckBarcode) return true;
 
             int index = BarcodeRowIndex;
@@ -876,11 +878,8 @@ namespace ShaoLu.Viewmodels.AutomationStep
 
             if (call != null && call.TransportOk && !call.TimedOut && AcbelBridgeClient.IsOk(call.Value)) return true;
 
-            string text = call == null ? null : (!string.IsNullOrEmpty(call.Value) ? call.Value : call.Error);
-            if (call != null && call.TransportOk && !call.TimedOut && AcbelBridgeClient.IsBusinessFail(text))
-                ShowBusinessFailDialog(AcbelBridgeClient.ExtractErrorCode(text), text,
-                    Loc("AcbelBarcodeFailTitle", "Acbel 条码校验业务卡控"));
-
+            // 桥接没起来 / 崩了 / 超时：库连接缓存作废，调用方会重新 open 再上传
+            connectionLost = call == null || !call.TransportOk || call.TimedOut;
             error = Describe(call);
             return false;
         }
@@ -944,15 +943,24 @@ namespace ShaoLu.Viewmodels.AutomationStep
                 string openError;
                 if (!EnsureDatabaseOpen(out channel, out openError)) return Fail(prefix + Loc("AcbelFailDbConnect", "连不上数据库") + "：" + openError);
 
-                // 校验条码（CHKBAR_CODE）：原来在扫码步骤里做，现在跟上传一起做；条码不通过就不写基础信息、不上传
-                string barcodeError;
-                if (!EnsureBarcodeChecked(channel, out barcodeError))
-                    return Fail(prefix + Loc("AcbelFailBarcode", "校验条码失败") + "：" + barcodeError);
-
-                // ACBEL_INSERT_DATA 依赖 ACBEL_SET_BASIC_INFO 写入的基础资料（工单/站别工号/线别），先写再上传
+                // 先写基础资料（ACBEL_SET_BASIC_INFO）：条码校验与上传都依赖它，所以必须排在条码校验之前
                 string basicError;
                 if (!EnsureBasicInfo(channel, out basicError))
                     return Fail(prefix + Loc("AcbelFailBasicInfo", "写入基础信息失败") + "：" + basicError);
+
+                // 再校验条码（CHKBAR_CODE）：失败不阻断上传，记告警后跳过，交给上传本身去卡控
+                if (!EnsureBarcodeChecked(channel, out string barcodeError, out bool connectionLost))
+                {
+                    Logger.Warn("AcbelUpload: 条码校验未通过，已跳过（不阻断上传）：{0}", barcodeError);
+                    if (connectionLost)
+                    {
+                        // 桥接进程挂了/超时：缓存的库连接作废，重新 open 一次再上传
+                        Logger.Warn("AcbelUpload: 条码校验时桥接不可用，重新打开数据库后再上传");
+                        ResetCachedConnection();
+                        if (!EnsureDatabaseOpen(out channel, out string reopenError))
+                            return Fail(prefix + Loc("AcbelFailDbConnect", "连不上数据库") + "：" + reopenError);
+                    }
+                }
 
                 var call = channel.InsertData(uploadData, programFile);
                 // 内部异常（2}…）：重试一次
@@ -1133,6 +1141,18 @@ namespace ShaoLu.Viewmodels.AutomationStep
             catch (Exception ex)
             {
                 Logger.Warn(ex, "AcbelUpload: 释放桥接通道失败");
+            }
+        }
+
+        /// <summary>
+        /// 连接缓存作废（桥接进程挂了 / 超时）：下次调用会重新拉起桥接并 open。
+        /// 与 <see cref="ResetChannelCacheForTests"/> 不同，这里保留测试注入的工厂。
+        /// </summary>
+        private static void ResetCachedConnection()
+        {
+            lock (BridgeGate)
+            {
+                DisposeChannel();
             }
         }
 

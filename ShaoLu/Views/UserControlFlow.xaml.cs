@@ -211,8 +211,12 @@ namespace ShaoLu.Views
                     break;
                 case nameof(AutomationStepBase.IsError):
                 case nameof(AutomationStepBase.ErrorMessage):
+                    if (sender is AutomationStepBase changedStep) Nodes.FirstOrDefault(n => n.Step == changedStep)?.Refresh();
+                    break;
                 case nameof(AutomationStepBase.IsNeed):
-                    if (sender is AutomationStepBase step) Nodes.FirstOrDefault(n => n.Step == step)?.Refresh();
+                    if (sender is AutomationStepBase skippedStep) Nodes.FirstOrDefault(n => n.Step == skippedStep)?.Refresh();
+                    // 跳转到这一步的连线要跟着标出「目标已禁用」
+                    RebuildConnections();
                     break;
             }
         }
@@ -237,10 +241,16 @@ namespace ShaoLu.Views
                     edges.Add(new FlowEdge(node.Seq, next.In, SeqBrush, 1.4, _vm));
 
                 if (step.TrueGotoUid is Guid trueUid && blUid(trueUid, step.Uid) && byUid.TryGetValue(trueUid, out var trueNode))
-                    edges.Add(new FlowEdge(node.True, trueNode.In, TrueBrush, 1.8, _vm));
+                    edges.Add(new FlowEdge(node.True, trueNode.In, TrueBrush, 1.8, _vm)
+                    {
+                        TargetDisabled = !trueNode.Step.IsNeed,
+                    });
 
                 if (step.FalseGotoUid is Guid falseUid && blUid(falseUid, step.Uid) && byUid.TryGetValue(falseUid, out var falseNode))
-                    edges.Add(new FlowEdge(node.False, falseNode.In, FalseBrush, 1.8, _vm));
+                    edges.Add(new FlowEdge(node.False, falseNode.In, FalseBrush, 1.8, _vm)
+                    {
+                        TargetDisabled = !falseNode.Step.IsNeed,
+                    });
 
                 // 引用连线：条件里引用了别的步骤
                 if (step.Conditions != null && step.ConditionMode == ShaoLu.Models.ConditionMode.Custom)
@@ -1090,6 +1100,46 @@ namespace ShaoLu.Views
         public Brush Brush { get; }
         public double Thickness { get; }
         public bool Dashed { get; }
+
+        private bool _targetDisabled;
+
+        /// <summary>
+        /// 跳转目标是「不执行」的步骤：连线标黄虚线并给出提示——
+        /// 这种配置下运行时其实会跳过目标、落到它的下一步。
+        /// </summary>
+        public bool TargetDisabled
+        {
+            get => _targetDisabled;
+            set
+            {
+                if (_targetDisabled == value) return;
+                _targetDisabled = value;
+                Raise(nameof(StrokeBrush));
+                Raise(nameof(LineDashArray));
+                Raise(nameof(WarningTip));
+            }
+        }
+
+        private static readonly Brush WarnBrush = CreateWarnBrush();
+
+        private static Brush CreateWarnBrush()
+        {
+            var brush = new SolidColorBrush(Color.FromRgb(0xD9, 0x8A, 0x0E));
+            brush.Freeze();
+            return brush;
+        }
+
+        /// <summary>描边颜色：目标被禁用时统一标黄，避免和真 / 假两种颜色混在一起看不清</summary>
+        public Brush StrokeBrush => TargetDisabled ? WarnBrush : Brush;
+
+        /// <summary>走线虚线：跳转到禁用步骤时用虚线强调「这条跳到空处」</summary>
+        public DoubleCollection LineDashArray => TargetDisabled ? DashStroke : DashArray;
+
+        /// <summary>跳转到禁用目标的提示（正常连线没有提示）</summary>
+        public string WarningTip => TargetDisabled
+            ? string.Format(LanguageService.GetLocalizedString("FlowChart_GotoDisabledTarget_ToolTip",
+                "跳转目标「{0}」已取消勾选：运行时会跳过该步骤、直接执行它的下一步"), Target.Node.Step.Name)
+            : null;
 
         private Point _targetPoint;
         private Orientation _targetOrientation = Orientation.Horizontal;

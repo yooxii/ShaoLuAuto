@@ -326,11 +326,12 @@
                                                   Points="{Binding Points}"
                                                   Direction="{Binding ArrowDirection}" TargetOrientation="{Binding TargetOrientation}"
                                                   SourceOffset="0 0" TargetOffset="0 0"
-                                                  Stroke="{Binding Brush}"
+                                                  Stroke="{Binding StrokeBrush}"
                                                   StrokeThickness="{Binding Thickness}"
-                                                  StrokeDashArray="{Binding DashArray}"
-                                                  Fill="{Binding Brush}"
+                                                  StrokeDashArray="{Binding LineDashArray}"
+                                                  Fill="{Binding StrokeBrush}"
                                                   ArrowSize="9,7"
+                                                  ToolTip="{Binding WarningTip}"
                                                   Opacity="{Binding Opacity}"/>
                         </DataTemplate>
                     </nodify:NodifyEditor.ConnectionTemplate>

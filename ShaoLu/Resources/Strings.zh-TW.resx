@@ -2480,6 +2480,9 @@
   <data name="FlowChart_SkipBadge" xml:space="preserve">
     <value>已跳過</value>
   </data>
+  <data name="FlowChart_GotoDisabledTarget_ToolTip" xml:space="preserve">
+    <value>跳轉目標「{0}」已取消勾選：執行時會跳過該步驟、直接執行它的下一步</value>
+  </data>
   <data name="FlowChart_Delete_ToolTip" xml:space="preserve">
     <value>刪除選取的步驟</value>
   </data>

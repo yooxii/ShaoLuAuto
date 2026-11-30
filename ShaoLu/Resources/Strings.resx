@@ -2471,6 +2471,9 @@ OCR features will be unavailable afterwards and the program will restart. Delete
   <data name="FlowChart_SkipBadge" xml:space="preserve">
     <value>Skipped</value>
   </data>
+  <data name="FlowChart_GotoDisabledTarget_ToolTip" xml:space="preserve">
+    <value>Jump target “{0}” is disabled: it is skipped at run time and execution goes to the next step.</value>
+  </data>
   <data name="FlowChart_Delete_ToolTip" xml:space="preserve">
     <value>Delete the selected step</value>
   </data>

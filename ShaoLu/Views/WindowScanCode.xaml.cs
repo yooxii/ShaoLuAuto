@@ -36,6 +36,9 @@ namespace ShaoLu.Views
         /// <summary>扫码得到的条码（取消时为 null）</summary>
         public string ScannedCode { get; private set; }
 
+        /// <summary>条码为空、用户确认「跳过这次扫码」（不当作失败）</summary>
+        public bool Skipped { get; private set; }
+
         /// <summary>用户配置的「强制置顶」（抢焦点时会临时置顶，之后恢复成这个值）</summary>
         private bool _alwaysOnTop;
 
@@ -186,6 +189,16 @@ namespace ShaoLu.Views
 
         private void Cancel_Click(object sender, RoutedEventArgs e)
         {
+            // 条码还是空的就点取消：先问一次，确认了按「跳过扫码」处理（不报错），否则回窗口继续输入
+            string value = (CodeBox.Text ?? string.Empty).Trim();
+            if (value.Length == 0)
+            {
+                if (!AskSkipOnEmpty()) return;
+                Skipped = true;
+                CommitAndClose(string.Empty, true);
+                return;
+            }
+
             ScannedCode = null;
             DialogResult = false;
         }
@@ -194,11 +207,29 @@ namespace ShaoLu.Views
         private void Confirm(string code = null)
         {
             if (_confirming) return;
+
+            string value = (code ?? CodeBox.Text ?? string.Empty).Trim();
+            if (value.Length == 0)
+            {
+                // 条码为空：再弹一次提示；用户确认了就跳过这一步，不报错
+                if (!AskSkipOnEmpty()) return;
+                Skipped = true;
+                CommitAndClose(string.Empty, true);
+                return;
+            }
+
+            CommitAndClose(value, false);
+        }
+
+        /// <summary>真正收尾：记录条码、关闭窗口。</summary>
+        private void CommitAndClose(string code, bool skipped)
+        {
             _confirming = true;
             _idleTimer.Stop();
             _burst.Reset();
 
-            ScannedCode = (code ?? CodeBox.Text ?? string.Empty).Trim();
+            Skipped = skipped;
+            ScannedCode = code ?? string.Empty;
             try
             {
                 DialogResult = true;
@@ -208,6 +239,35 @@ namespace ShaoLu.Views
                 // 非模态方式打开时没有 DialogResult，直接关闭
                 Close();
             }
+        }
+
+        /// <summary>
+        /// 条码为空时的二次确认：返回 true = 仍然继续（跳过扫码这一步）；
+        /// false = 回窗口继续输入。
+        /// </summary>
+        private bool AskSkipOnEmpty()
+        {
+            try
+            {
+                var answer = WPFDevelopers.Controls.MessageBox.Show(
+                    Services.LanguageService.GetLocalizedString("ScanCode_EmptyConfirm",
+                        "条码是空的。\n\n点「确定」跳过扫码这一步（后面的步骤按没有条码处理，需要条码的步骤会自己报错）；\n点「取消」回去继续输入。"),
+                    Services.LanguageService.GetLocalizedString("ScanCode_Title", "扫码"),
+                    MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+
+                if (answer == MessageBoxResult.OK) return true;
+            }
+            catch
+            {
+                // 弹提示失败时按「不跳过」处理，避免误跳过
+            }
+
+            // 回到窗口继续输入（静默计时与扫码节奏都清空，重新扫一次）
+            _idleTimer.Stop();
+            _burst.Reset();
+            _pasteSeen = false;
+            FocusCodeBox();
+            return false;
         }
 
         /// <summary>主窗口最小化/还原时，扫码窗口跟着一起最小化/还原。</summary>
@@ -240,11 +300,11 @@ namespace ShaoLu.Views
             Top = top;
         }
 
-        /// <summary>在 UI 线程弹出扫码对话框并等待结果；取消返回 null。</summary>
-        public static string ShowAndWait(Window owner = null) => ShowAndWait(-1, -1, false, false, owner);
+        /// <summary>在 UI 线程弹出扫码对话框并等待结果；窗口被取消/异常关闭时返回 null。</summary>
+        public static ScanCodeResult ShowAndWait(Window owner = null) => ShowAndWait(-1, -1, false, false, owner);
 
-        /// <summary>按步骤配置的位置 / 置顶弹出扫码对话框并等待结果；取消返回 null。</summary>
-        public static string ShowAndWait(double windowX, double windowY, bool positionRelative, bool alwaysOnTop,
+        /// <summary>按步骤配置的位置 / 置顶弹出扫码对话框并等待结果；窗口被取消/异常关闭时返回 null。</summary>
+        public static ScanCodeResult ShowAndWait(double windowX, double windowY, bool positionRelative, bool alwaysOnTop,
             Window owner = null)
         {
             var dispatcher = Application.Current?.Dispatcher;
@@ -263,7 +323,23 @@ namespace ShaoLu.Views
                 window.Owner.StateChanged += window.Owner_StateChanged;
                 window.Closed += (_, __) => window.Owner.StateChanged -= window.Owner_StateChanged;
             }
-            return window.ShowDialog() == true ? window.ScannedCode : null;
+
+            if (window.ShowDialog() != true) return null;
+            return new ScanCodeResult
+            {
+                Skipped = window.Skipped,
+                Barcode = window.ScannedCode ?? string.Empty,
+            };
         }
+    }
+
+    /// <summary>扫码窗口的结果：Skipped=true 表示条码为空、用户确认「跳过这次扫码」。</summary>
+    public sealed class ScanCodeResult
+    {
+        /// <summary>用户确认跳过（条码为空，不当作失败）</summary>
+        public bool Skipped { get; set; }
+
+        /// <summary>扫到的条码（跳过时为空串，不会是 null）</summary>
+        public string Barcode { get; set; } = string.Empty;
     }
 }

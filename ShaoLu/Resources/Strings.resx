@@ -2225,6 +2225,12 @@ Reason: {0}</value>
   <data name="AddScanCodeStep" xml:space="preserve">
     <value>Scan Code</value>
   </data>
+  <data name="ScanCode_EmptyConfirm" xml:space="preserve">
+    <value>The barcode is empty.
+
+OK: skip this scan step (later steps run without a barcode; steps that need one will report it themselves).
+Cancel: go back and keep scanning.</value>
+  </data>
   <data name="ScanCode_WindowHint" xml:space="preserve">
     <value>Scan window position: leave X / Y empty (or -1) to center it; tick "Always on top" so the dialog is not covered by other windows.</value>
   </data>

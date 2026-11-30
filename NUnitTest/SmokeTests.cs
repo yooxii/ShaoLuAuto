@@ -96,17 +96,33 @@ namespace NUnitTest
         }
 
         [Test]
-        public void ScanCodeStep_RunAsync_取消扫码时判失败()
+        public void ScanCodeStep_RunAsync_没扫到条码时跳过且不报错()
         {
             ScanCodeStep.ScanPromptOverride = () => null;
             var step = new ScanCodeStep("ScanCode_1");
 
             bool result = step.RunAsync(default).GetAwaiter().GetResult();
 
-            Assert.That(result, Is.False);
-            Assert.That(step.IsError, Is.True);
-            Assert.That(step.ErrorMessage, Is.Not.Empty);
+            Assert.That(result, Is.True, "没扫到条码按「跳过」处理，不打断流程");
+            Assert.That(step.IsError, Is.False, "跳过不算错误，不弹错误");
+            Assert.That(step.ErrorMessage, Is.Null);
+            Assert.That(step.IsTrue, Is.False);
+            Assert.That(step.LastResult, Is.Not.Null);
             Assert.That(step.LastResult.IsTrue, Is.False);
+            Assert.That(step.LastResult.OCRText, Is.EqualTo(string.Empty), "文本是空串而不是 null，后续引用不会拿到 null");
+        }
+
+        [Test]
+        public void ScanCodeStep_RunAsync_空条码也按跳过处理()
+        {
+            ScanCodeStep.ScanPromptOverride = () => "   ";
+            var step = new ScanCodeStep("ScanCode_1");
+
+            bool result = step.RunAsync(default).GetAwaiter().GetResult();
+
+            Assert.That(result, Is.True);
+            Assert.That(step.IsError, Is.False);
+            Assert.That(step.LastResult.OCRText, Is.EqualTo(string.Empty));
         }
 
         [Test]

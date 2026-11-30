@@ -104,14 +104,25 @@ namespace ShaoLu.Viewmodels
             {
                 if (WaitTime > 0) await Task.Delay((int)(WaitTime * 1000), cancellationToken);
 
+                string barcode;
                 var prompt = ScanPromptOverride;
-                string barcode = prompt != null
-                    ? prompt()
-                    : ShaoLu.Views.WindowScanCode.ShowAndWait(WindowX, WindowY, WindowPositionRelative, AlwaysOnTop);
-                if (string.IsNullOrWhiteSpace(barcode))
-                    return Fail(prefix + Loc("ScanCode_Canceled", "未扫码或已取消"));
+                if (prompt != null)
+                {
+                    // 测试注入：返回 null/空表示没扫到条码 → 按「跳过」处理，不报错
+                    barcode = (prompt() ?? string.Empty).Trim();
+                    if (barcode.Length == 0) return Skip("未扫码或已取消（测试注入为空）");
+                }
+                else
+                {
+                    var result = ShaoLu.Views.WindowScanCode.ShowAndWait(WindowX, WindowY, WindowPositionRelative, AlwaysOnTop);
+                    // 窗口被取消（有条码时点取消）或异常关闭：按跳过处理，不中断流程
+                    if (result == null) return Skip("扫码窗口已取消");
 
-                barcode = barcode.Trim();
+                    barcode = (result.Barcode ?? string.Empty).Trim();
+                    // 条码为空：用户在二次确认里选了「跳过这一步」
+                    if (result.Skipped || barcode.Length == 0) return Skip("条码为空，已跳过扫码");
+                }
+
                 IsTrue = true;
                 IsError = false;
                 ErrorType = StepErrorType.None;
@@ -130,13 +141,30 @@ namespace ShaoLu.Viewmodels
             }
         }
 
+        /// <summary>
+        /// 跳过这一步：条码为空 / 用户取消 / 窗口异常关闭时调用。
+        /// 不记为错误、不弹错，结果按「真 = 假、文本为空串」暴露——需要条码的步骤会自己报错；
+        /// 这一步如果配了「如果假」跳转，仍会照常触发，可以据此绕开依赖条码的后续步骤。
+        /// </summary>
+        private bool Skip(string reason)
+        {
+            IsTrue = false;
+            IsError = false;
+            ErrorType = StepErrorType.None;
+            ErrorMessage = null;
+            LastResult = new StepExecutionResult { IsTrue = false, OCRText = string.Empty, ExecutedAt = DateTime.Now };
+            Logger.Warn("ScanCode: {0}", reason);
+            return true;
+        }
+
         private bool Fail(string message)
         {
             IsTrue = false;
             IsError = true;
             ErrorType = StepErrorType.Unknown;
             ErrorMessage = message;
-            LastResult = new StepExecutionResult { IsTrue = false, ErrorMessage = message, ExecutedAt = DateTime.Now };
+            // OCRText 用空串而不是 null：后续步骤按「扫码结果」引用时拿到空串，不会出现 null
+            LastResult = new StepExecutionResult { IsTrue = false, OCRText = string.Empty, ErrorMessage = message, ExecutedAt = DateTime.Now };
             Logger.Warn("ScanCode: {0}", message);
             return false;
         }

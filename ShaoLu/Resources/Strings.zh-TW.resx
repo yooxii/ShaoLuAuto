@@ -2225,6 +2225,12 @@
   <data name="AddScanCodeStep" xml:space="preserve">
     <value>掃碼</value>
   </data>
+  <data name="ScanCode_EmptyConfirm" xml:space="preserve">
+    <value>條碼是空的。
+
+點「確定」跳過掃碼這一步（後面的步驟按沒有條碼處理，需要條碼的步驟會自己報錯）；
+點「取消」回去繼續輸入。</value>
+  </data>
   <data name="ScanCode_WindowHint" xml:space="preserve">
     <value>掃碼視窗的位置：X / Y 留空或 -1 時置中顯示；勾選「始終置頂」後彈窗不會被別的視窗蓋住。</value>
   </data>

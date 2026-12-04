@@ -20,6 +20,7 @@
         </Grid.RowDefinitions>
         <TextBlock x:Name="PromptText" Text="{lex:Loc ScanCode_Prompt}" TextWrapping="Wrap" Margin="0,0,0,8"/>
         <TextBox x:Name="CodeBox" Grid.Row="1" FontSize="16" Padding="6,4" MinWidth="280"
+                 InputMethod.IsInputMethodEnabled="False"
                  KeyDown="CodeBox_KeyDown"/>
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button Content="{lex:Loc OK}" MinWidth="80" Height="30" Margin="0,0,8,0" IsDefault="True" Click="Ok_Click"/>

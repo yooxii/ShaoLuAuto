@@ -66,6 +66,7 @@
     <Compile Include="AcbelInsertDataValidationTests.cs" />
     <Compile Include="AcbelUploadStepTests.cs" />
     <Compile Include="StepLogDetailsTests.cs" />
+    <Compile Include="InputMethodScopeTests.cs" />
     <Compile Include="ScreenCoordinatesTests.cs" />
     <Compile Include="MultiThreadTests.cs" />
     <Compile Include="SubThreadRunnerTests.cs" />

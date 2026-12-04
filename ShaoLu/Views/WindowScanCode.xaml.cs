@@ -346,12 +346,33 @@ namespace ShaoLu.Views
                 window.Closed += (_, __) => window.Owner.StateChanged -= window.Owner_StateChanged;
             }
 
-            if (window.ShowDialog() != true) return null;
-            return new ScanCodeResult
+            // 弹窗之前先切到英文输入状态：条码只会是英文 / 数字，中文输入法开着会把扫码枪送进来的字符
+            // 截走、组合成候选字或变成全角，扫出来的条码就是错的。现场机器装的输入法五花八门，
+            // 所以不按具体输入法适配，而是「切英文键盘布局 + 摘掉本窗口的输入法上下文」两层：
+            // 任何 Win32 输入法都走同一个上下文接口，绕不过去；切不过去也照原样弹窗，不影响扫码。
+            var inputMethod = Services.InputMethodScope.Enter();
+            window.SourceInitialized += (_, __) =>
             {
-                Skipped = window.Skipped,
-                Barcode = window.ScannedCode ?? string.Empty,
+                // 窗口句柄一建好就摘掉输入法上下文（此时还没弹出来、也还没拿到焦点）
+                try { inputMethod.ProtectWindow(new WindowInteropHelper(window).Handle); }
+                catch { }
             };
+            // 窗口句柄还活着时先还原输入法：等窗口销毁后再还原就没意义了
+            window.Closing += (_, __) => inputMethod.Dispose();
+
+            try
+            {
+                if (window.ShowDialog() != true) return null;
+                return new ScanCodeResult
+                {
+                    Skipped = window.Skipped,
+                    Barcode = window.ScannedCode ?? string.Empty,
+                };
+            }
+            finally
+            {
+                inputMethod.Dispose();
+            }
         }
     }
 

@@ -541,6 +541,17 @@ namespace ShaoLu.Viewmodels.AutomationStep
         private int _barcodeRowIndex = DefaultBarcodeRowIndex;
         private bool _rowsReady;
 
+        /// <summary>本次执行的上传摘要（逐段累积，结束时拼成 <see cref="LastUploadDetail"/>）。</summary>
+        private readonly List<string> _uploadTrace = new List<string>();
+
+        /// <summary>
+        /// 最近一次执行的上传摘要（详细日志用）：写库还是试运行、校验结果、程式文件、27 段上传内容，
+        /// 以及连接数据库 / 写基础信息 / 校验条码 / 上传各自的实际参数与返回码。
+        /// 只在运行时写入，不参与序列化；每次执行重写。
+        /// </summary>
+        [JsonIgnore]
+        public string LastUploadDetail { get; internal set; }
+
         public AcbelUploadStep() : base()
         {
             Type = StepType.AcbelUpload;
@@ -609,6 +620,9 @@ namespace ShaoLu.Viewmodels.AutomationStep
 
         /// <summary>条码来源的默认段号：4 = INTERNAL_SR（单体条码）。</summary>
         public const int DefaultBarcodeRowIndex = 4;
+
+        /// <summary>上传摘要里单个值的最大长度（字符）：条码、工单号这类短值原样记录，超长的失败原因截断。</summary>
+        private const int MaxTraceValueLength = 120;
 
         /// <summary>
         /// 上传前先用条码校验（CHKBAR_CODE）。关掉后写完基础信息直接上传。
@@ -865,6 +879,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
                 error = string.Format(
                     Loc("AcbelFailBarcodeEmpty", "条码来源（{0}）为空，请先引用扫码结果或填写固定条码"),
                     spec == null ? "#" + index : index + ". " + spec.Name);
+                _uploadTrace.Add("条码校验 未执行：" + (spec == null ? index + ". 段" + index : index + ". " + spec.Name) + " 为空");
                 return false;
             }
 
@@ -875,14 +890,20 @@ namespace ShaoLu.Viewmodels.AutomationStep
             if (IsRetryNeededCall(call))
             {
                 Logger.Warn("AcbelUpload: 条码校验需要重试一次，返回值 {0}", call == null ? "null" : call.Value);
+                _uploadTrace.Add("条码校验 2 类别内部异常，已重试一次");
                 call = channel.CheckBarcode(barcode, stationEmp);
             }
 
-            if (call != null && call.TransportOk && !call.TimedOut && AcbelBridgeClient.IsOk(call.Value)) return true;
+            if (call != null && call.TransportOk && !call.TimedOut && AcbelBridgeClient.IsOk(call.Value))
+            {
+                _uploadTrace.Add("条码校验 条码=" + barcode + " 站别+工号=" + stationEmp + " → 通过");
+                return true;
+            }
 
             // 桥接没起来 / 崩了 / 超时：库连接缓存作废，调用方会重新 open 再上传
             connectionLost = call == null || !call.TransportOk || call.TimedOut;
             error = Describe(call);
+            _uploadTrace.Add("条码校验 条码=" + barcode + " → 未通过，已跳过（不阻断上传）：" + error);
             return false;
         }
 
@@ -901,22 +922,28 @@ namespace ShaoLu.Viewmodels.AutomationStep
             string workOrder = moField == null ? string.Empty : RowValue(moField.Index);
             string lineName = lineField == null ? string.Empty : RowValue(lineField.Index);
             string stationEmp = ResolveStationEmployee();
+            string args = "基础信息 工单=" + DescribeValue(workOrder) + " 站别+工号=" + DescribeValue(stationEmp)
+                          + " 线别=" + DescribeValue(lineName);
 
             var call = channel.SetBasicInfo(workOrder, stationEmp, lineName);
 
             // 内部异常（2}…）：厂商要求重调一次
+            bool retried = false;
             if (IsRetryNeededCall(call))
             {
                 Logger.Warn("AcbelUpload: 基础信息需要重试一次，返回值 {0}", call == null ? "null" : call.Value);
                 call = channel.SetBasicInfo(workOrder, stationEmp, lineName);
+                retried = true;
             }
+
+            string callText = call == null ? null : (!string.IsNullOrEmpty(call.Value) ? call.Value : call.Error);
+            _uploadTrace.Add(args + " → 返回 " + DescribeValue(callText) + (retried ? "（2 类别内部异常，已重试一次）" : string.Empty));
 
             if (call != null && call.TransportOk && !call.TimedOut && AcbelBridgeClient.IsOk(call.Value)) return true;
 
-            string text = call == null ? null : (!string.IsNullOrEmpty(call.Value) ? call.Value : call.Error);
-            if (call != null && call.TransportOk && !call.TimedOut && AcbelBridgeClient.IsBusinessFail(text))
+            if (call != null && call.TransportOk && !call.TimedOut && AcbelBridgeClient.IsBusinessFail(callText))
             {
-                ShowBusinessFailDialog(AcbelBridgeClient.ExtractErrorCode(text), text);
+                ShowBusinessFailDialog(AcbelBridgeClient.ExtractErrorCode(callText), callText);
             }
 
             error = Describe(call);
@@ -926,24 +953,45 @@ namespace ShaoLu.Viewmodels.AutomationStep
         public override async Task<bool> RunAsync(CancellationToken cancellationToken = default)
         {
             string prefix = Loc("AcbelUploadFailed", "上传Acbel失败：");
+            _uploadTrace.Clear();
+            LastUploadDetail = null;
             try
             {
                 if (WaitTime > 0) await Task.Delay((int)(WaitTime * 1000), cancellationToken);
 
                 EnsureRows();
 
-                var validation = ValidateUploadData();
-                if (!validation.IsValid) return Fail(prefix + Loc("AcbelFailValidation", "上传数据校验失败") + "：" + validation.ToErrorText());
+                string uploadData = BuildUploadData();
+                var validation = AcbelInsertDataValidator.Validate(uploadData);
+                if (!validation.IsValid)
+                {
+                    // 校验没过也要知道「本来要传什么」，现场才好对比是哪个字段填错
+                    _uploadTrace.Add("上传内容 " + DescribeUploadData(uploadData));
+                    _uploadTrace.Add("校验失败：" + validation.ToErrorText());
+                    return Fail(prefix + Loc("AcbelFailValidation", "上传数据校验失败") + "：" + validation.ToErrorText());
+                }
+
+                _uploadTrace.Add("校验通过（27 段齐全）");
+                _uploadTrace.Add("上传内容 " + DescribeUploadData(uploadData));
 
                 // 仅校验、不写库：不 open、不 insert，也不改变库连接状态
-                if (DryRun) return Succeed();
+                if (DryRun)
+                {
+                    _uploadTrace.Add("试运行：只校验、不写库，未连接数据库");
+                    return Succeed();
+                }
 
                 string programFile = ResolveRowValue(_programFileRow);
-                string uploadData = BuildUploadData();
+                _uploadTrace.Add("程式文件 " + DescribeValue(programFile));
 
                 IAcbelBridgeChannel channel;
                 string openError;
-                if (!EnsureDatabaseOpen(out channel, out openError)) return Fail(prefix + Loc("AcbelFailDbConnect", "连不上数据库") + "：" + openError);
+                if (!EnsureDatabaseOpen(out channel, out openError))
+                {
+                    _uploadTrace.Add("数据库连接失败：" + DescribeValue(openError));
+                    return Fail(prefix + Loc("AcbelFailDbConnect", "连不上数据库") + "：" + openError);
+                }
+                _uploadTrace.Add("数据库已连接");
 
                 // 先写基础资料（ACBEL_SET_BASIC_INFO）：条码校验与上传都依赖它，所以必须排在条码校验之前
                 string basicError;
@@ -951,6 +999,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
                     return Fail(prefix + Loc("AcbelFailBasicInfo", "写入基础信息失败") + "：" + basicError);
 
                 // 再校验条码（CHKBAR_CODE）：失败不阻断上传，记告警后跳过，交给上传本身去卡控
+                if (!CheckBarcode) _uploadTrace.Add("条码校验 未勾选，已跳过");
                 if (!EnsureBarcodeChecked(channel, out string barcodeError, out bool connectionLost))
                 {
                     Logger.Warn("AcbelUpload: 条码校验未通过，已跳过（不阻断上传）：{0}", barcodeError);
@@ -960,7 +1009,11 @@ namespace ShaoLu.Viewmodels.AutomationStep
                         Logger.Warn("AcbelUpload: 条码校验时桥接不可用，重新打开数据库后再上传");
                         ResetCachedConnection();
                         if (!EnsureDatabaseOpen(out channel, out string reopenError))
+                        {
+                            _uploadTrace.Add("数据库重连失败：" + DescribeValue(reopenError));
                             return Fail(prefix + Loc("AcbelFailDbConnect", "连不上数据库") + "：" + reopenError);
+                        }
+                        _uploadTrace.Add("桥接不可用，已重新连接数据库");
                     }
                 }
 
@@ -970,9 +1023,11 @@ namespace ShaoLu.Viewmodels.AutomationStep
                 {
                     Logger.Warn("AcbelUpload: 需要重试一次，返回值 {0}", call == null ? "null" : call.Value);
                     call = channel.InsertData(uploadData, programFile);
+                    _uploadTrace.Add("上传返回 2 类别内部异常，已重试一次");
                 }
 
                 string text = call == null ? null : (!string.IsNullOrEmpty(call.Value) ? call.Value : call.Error);
+                _uploadTrace.Add("上传返回 " + DescribeValue(text, call));
                 if (call != null && call.TransportOk && !call.TimedOut)
                 {
                     if (AcbelBridgeClient.IsOk(call.Value)) return Succeed();
@@ -994,6 +1049,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
             catch (Exception ex)
             {
                 Logger.Error(ex, "AcbelUpload: 执行失败");
+                _uploadTrace.Add("执行异常：" + ex.Message);
                 return Fail(prefix + Loc("AcbelFailException", "执行异常") + "：" + ex.Message);
             }
         }
@@ -1198,6 +1254,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
             ErrorType = StepErrorType.None;
             ErrorMessage = string.Empty;
             LastResult = new StepExecutionResult { IsTrue = true, ExecutedAt = DateTime.Now };
+            LastUploadDetail = JoinTrace();
             return true;
         }
 
@@ -1209,9 +1266,48 @@ namespace ShaoLu.Viewmodels.AutomationStep
             ErrorMessage = message;
             // 引擎会在成功路径清掉 step.IsError，但 LastResult 上的错误信息会保留下来
             LastResult = new StepExecutionResult { IsTrue = false, ErrorMessage = message, ExecutedAt = DateTime.Now };
+            LastUploadDetail = JoinTrace();
             Logger.Warn("AcbelUpload: {0}", message);
             return false;
         }
+
+        /// <summary>把本次收集到的上传摘要拼成一行（详细日志用）；没有任何内容时返回 null。</summary>
+        private string JoinTrace()
+            => _uploadTrace.Count == 0 ? null : string.Join("；", _uploadTrace);
+
+        /// <summary>
+        /// 把上传资料（逗号分隔的 27 段）按段名展开成可读文本，只列有值的段：
+        /// <c>1.PASS/FAIL=PASS、4.INTERNAL_SR=O4769455</c>。全部为空时返回「（27 段均为空）」。
+        /// </summary>
+        public static string DescribeUploadData(string uploadData)
+        {
+            if (string.IsNullOrEmpty(uploadData)) return "（空）";
+
+            string[] values = uploadData.Split(',');
+            var parts = new List<string>();
+            for (int i = 0; i < values.Length && i < AcbelInsertDataSpec.FieldCount; i++)
+            {
+                string value = (values[i] ?? string.Empty).Trim();
+                if (value.Length == 0) continue;
+
+                AcbelInsertDataField field = AcbelInsertDataSpec.ByIndex(i + 1);
+                parts.Add((i + 1) + "." + (field == null ? "段" + (i + 1) : field.Name) + "=" + DescribeValue(value));
+            }
+
+            return parts.Count == 0 ? "（27 段均为空）" : string.Join("、", parts);
+        }
+
+        /// <summary>摘要里的取值：空串写成「（空）」，过长按 <see cref="MaxTraceValueLength"/> 截断。</summary>
+        private static string DescribeValue(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return "（空）";
+            string text = value.Trim();
+            return text.Length <= MaxTraceValueLength ? text : text.Substring(0, MaxTraceValueLength) + "…";
+        }
+
+        /// <summary>摘要里的返回值：优先用返回文本，没有时退回桥接给出的错误说明。</summary>
+        private static string DescribeValue(string text, AcbelCallResult call)
+            => DescribeValue(string.IsNullOrEmpty(text) ? Describe(call) : text);
 
         /// <summary>按字段规范补齐行集合（构造与反序列化两条路径都走这里）。</summary>
         private void EnsureRows()

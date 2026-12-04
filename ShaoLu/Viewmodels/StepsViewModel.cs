@@ -336,6 +336,7 @@ namespace ShaoLu.Viewmodels
             clone.IsSave = step.IsSave;
             clone.WaitTime = step.WaitTime;
             clone.EnableLog = step.EnableLog;
+            clone.RecordDetails = step.RecordDetails;
             clone.GotoLimitGotoUid = step.GotoLimitGotoUid;
             clone.TrueGotoMaxCount = step.TrueGotoMaxCount;
             clone.FalseGotoMaxCount = step.FalseGotoMaxCount;
@@ -863,6 +864,7 @@ namespace ShaoLu.Viewmodels
             replacement.Description = target.Description;
             replacement.IsNeed = target.IsNeed;
             replacement.EnableLog = target.EnableLog;
+            replacement.RecordDetails = target.RecordDetails;
             replacement.TrueGotoUid = target.TrueGotoUid;
             replacement.FalseGotoUid = target.FalseGotoUid;
 
@@ -892,6 +894,7 @@ namespace ShaoLu.Viewmodels
             var keepDescription = target.Description;
             var keepIsNeed = target.IsNeed;
             var keepEnableLog = target.EnableLog;
+            var keepRecordDetails = target.RecordDetails;
 
             AutomationStepBases.Remove(source);
             int targetAfterRemove = targetIndex > sourceIndex ? targetIndex - 1 : targetIndex;
@@ -904,6 +907,7 @@ namespace ShaoLu.Viewmodels
             source.Description = keepDescription;
             source.IsNeed = keepIsNeed;
             source.EnableLog = keepEnableLog;
+            source.RecordDetails = keepRecordDetails;
 
             if (targetAfterRemove > AutomationStepBases.Count) targetAfterRemove = AutomationStepBases.Count;
             AutomationStepBases.Insert(targetAfterRemove, source);
@@ -1483,67 +1487,6 @@ namespace ShaoLu.Viewmodels
         }
 
         /// <summary>
-        /// 生成执行细节文本（只在步骤勾选「更多细节」时写入执行记录）。
-        /// 汇总每类步骤真正有诊断价值的指标：耗时、相似度、点击坐标、动作数、取点与超时、弹窗选择、Acbel 试运行等。
-        /// 这些指标本身几乎零成本（都是执行中已有的数据），主要成本在入库，因此统一由开关控制。
-        /// </summary>
-        private static string BuildStepDetails(AutomationStepBase step, StepExecutionResult result)
-        {
-            // 按步骤类型分开取细节：每类只读自己真正有意义的字段，
-            // Acbel 这类不以图像识别为主的步骤不会去取相似度/点击坐标（这些字段对它也没意义）。
-            try
-            {
-                var parts = new List<string>();
-                if (result != null && result.ExecutionTimeMs > 0)
-                    parts.Add($"耗时 {result.ExecutionTimeMs:F0} ms");
-                if (step.WaitTime > 0) parts.Add($"等待 {step.WaitTime:F2} s");
-                // 失败原因（含上传Acbel 的连不上数据库/业务拒绝/函数执行失败等）统一写进详情，便于定位
-                if (result != null && !string.IsNullOrEmpty(result.ErrorMessage))
-                    parts.Add($"失败：{result.ErrorMessage}");
-
-                switch (step)
-                {
-                    case AcbelUploadStep acbel:
-                        parts.Add(acbel.DryRun ? "试运行（未写库）" : "写库上传");
-                        break;
-
-                    case MouseActionStep mouse:
-                        if (mouse.MouseActions != null)
-                            parts.Add($"动作 {mouse.MouseActions.Count}");
-                        break;
-
-                    case GetInputStep getInput:
-                        parts.Add($"超时 {getInput.Timeout:F1} s");
-                        if (getInput.TextPoints != null && getInput.TextPoints.Count > 0)
-                            parts.Add($"取点 {getInput.TextPoints.Count}");
-                        break;
-
-                    case ImageRecognitionBase image:
-                        // 图像识别步骤：相似度、点击坐标、识别文本
-                        if (result != null)
-                        {
-                            if (result.Similarity >= 0) parts.Add($"相似度 {result.Similarity:F3}");
-                            var click = result.ClickPosition;
-                            if (click.X > 0 || click.Y > 0) parts.Add($"点击 ({click.X:F0},{click.Y:F0})");
-                            if (!string.IsNullOrEmpty(result.OCRText)) parts.Add($"文本 {result.OCRText.Length} 字");
-                        }
-                        break;
-
-                    case PopupStep popup:
-                        if (result != null && !string.IsNullOrEmpty(result.PopupResult))
-                            parts.Add($"选择 {result.PopupResult}");
-                        break;
-                }
-
-                return parts.Count == 0 ? null : string.Join("；", parts);
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        /// <summary>
         /// 收集需要询问的「用户输入」步骤（只取有字段的，避免弹空窗）。
         /// askOnRun=true 用于开始运行前，false 用于打开工程时。
         /// </summary>
@@ -1764,7 +1707,7 @@ namespace ShaoLu.Viewmodels
                     // 计时器放在 try 之外，异常路径也要用它记录耗时
                     var sw = Stopwatch.StartNew();
 
-                    // 调试模式 / 「更多细节」用：这一步的参数摘要（纯字符串拼接，成本很低）
+                    // 调试模式 / 「详细日志」用：这一步的内容与参数摘要（纯字符串拼接，成本很低）
                     string stepDetails = null;
 
                     // 每一步单独的取消源（链接运行总令牌）：中断/结束运行可以立刻中止「正在执行」的步骤，
@@ -1852,8 +1795,9 @@ namespace ShaoLu.Viewmodels
                         }
 
                         // 通用日志记录（T4 契约：Log 返回是否落库成功，失败只告警、不静默）
-                        if (step.EnableLog || DebugLogService.IsEnabled)
-                            stepDetails = BuildStepDetails(step, result);
+                        // 详细内容只在勾选「详细日志」或打开调试模式时才生成
+                        if (step.RecordDetails || DebugLogService.IsEnabled)
+                            stepDetails = StepLogDetails.Build(step, result);
 
                         if (step.EnableLog)
                         {
@@ -2625,8 +2569,9 @@ namespace ShaoLu.Viewmodels
                         context.SetResult(step.LineNo, result);
                         context.SetResultByUid(step.Uid, result);
 
-                        if (step.EnableLog || DebugLogService.IsEnabled)
-                            stepDetails = BuildStepDetails(step, result);
+                        // 详细内容只在勾选「详细日志」或打开调试模式时才生成
+                        if (step.RecordDetails || DebugLogService.IsEnabled)
+                            stepDetails = StepLogDetails.Build(step, result);
 
                         if (step.EnableLog)
                         {

@@ -545,6 +545,116 @@ namespace NUnitTest
 
         #endregion
 
+        #region 详细日志（上传摘要：知道到底传了什么）
+
+        [Test]
+        public void 上传成功时摘要含27段上传内容与各次返回码()
+        {
+            var step = CreateValidStep();
+
+            Assert.That(step.RunAsync().GetAwaiter().GetResult(), Is.True);
+
+            string detail = step.LastUploadDetail;
+            Assert.That(detail, Is.Not.Null.And.Not.Empty);
+            Assert.That(detail, Does.Contain("校验通过"));
+            Assert.That(detail, Does.Contain("程式文件 LASER_1.PRG"), "镭雕程式文件名也要记");
+            Assert.That(detail, Does.Contain("上传内容"));
+            Assert.That(detail, Does.Contain("1.PASS/FAIL=PASS"));
+            Assert.That(detail, Does.Contain("4.INTERNAL_SR=O4769455"));
+            Assert.That(detail, Does.Contain("5.MO_NO=HE47H1G001H18163"));
+            Assert.That(detail, Does.Contain("基础信息 工单=HE47H1G001H18163"));
+            Assert.That(detail, Does.Contain("线别=H18"));
+            Assert.That(detail, Does.Contain("条码校验 条码=O4769455"));
+            Assert.That(detail, Does.Contain("上传返回 1"));
+        }
+
+        [Test]
+        public void 试运行摘要写明只校验不写库()
+        {
+            var step = CreateValidStep();
+            step.DryRun = true;
+
+            Assert.That(step.RunAsync().GetAwaiter().GetResult(), Is.True);
+
+            Assert.That(step.LastUploadDetail, Does.Contain("试运行"));
+            Assert.That(step.LastUploadDetail, Does.Contain("上传内容"));
+            Assert.That(step.LastUploadDetail, Does.Not.Contain("上传返回"));
+        }
+
+        [Test]
+        public void 数据库连不上时摘要仍记下要传的内容()
+        {
+            var step = CreateValidStep();
+            _fake.OpenResult = Ok("0}數據庫無法連接");
+
+            Assert.That(step.RunAsync().GetAwaiter().GetResult(), Is.False);
+
+            Assert.That(step.LastUploadDetail, Does.Contain("上传内容"), "连不上库也要知道本来要传什么");
+            Assert.That(step.LastUploadDetail, Does.Contain("4.INTERNAL_SR=O4769455"));
+            Assert.That(step.LastUploadDetail, Does.Contain("数据库连接失败"));
+        }
+
+        [Test]
+        public void 业务卡控时摘要带厂商返回码()
+        {
+            var step = CreateValidStep();
+            _fake.EnqueueInsert(Ok("0}B006-線別錯誤"));
+
+            Assert.That(step.RunAsync().GetAwaiter().GetResult(), Is.False);
+
+            Assert.That(step.LastUploadDetail, Does.Contain("上传返回 0}B006-線別錯誤"));
+        }
+
+        [Test]
+        public void 校验失败时摘要仍列出上传内容()
+        {
+            var step = CreateValidStep();
+            step.RequiredRows.First(r => r.Index == AcbelInsertDataSpec.ByName("INTERNAL_SR").Index).Text = string.Empty;
+
+            Assert.That(step.RunAsync().GetAwaiter().GetResult(), Is.False);
+
+            Assert.That(step.LastUploadDetail, Does.Contain("校验失败"));
+            Assert.That(step.LastUploadDetail, Does.Contain("上传内容"));
+            Assert.That(step.LastUploadDetail, Does.Contain("5.MO_NO=HE47H1G001H18163"));
+        }
+
+        [Test]
+        public void 上传内容按段名展开且跳过空段()
+        {
+            string payload = new AcbelInsertDataBuilder()
+                .SetResult(true)
+                .Set("INTERNAL_SR", "SN1")
+                .Set("MO_NO", "MO1")
+                .Set("STATION", "165")
+                .Set("LINE_NAME", "H18")
+                .Set("START_TIME", "140735")
+                .Set("END_TIME", "140846")
+                .Set("TEST_DATE", "20210520")
+                .Set("UPD_USER", "21807605")
+                .Build();
+
+            string text = AcbelUploadStep.DescribeUploadData(payload);
+
+            Assert.That(text, Does.Contain("1.PASS/FAIL=PASS"));
+            Assert.That(text, Does.Contain("4.INTERNAL_SR=SN1"));
+            Assert.That(text, Does.Not.Contain("2.FAIL REASON"), "空的选填段不列出");
+        }
+
+        [Test]
+        public void 上次执行的上传摘要不会残留到本次()
+        {
+            var step = CreateValidStep();
+            Assert.That(step.RunAsync().GetAwaiter().GetResult(), Is.True);
+            Assert.That(step.LastUploadDetail, Does.Contain("上传返回 1"));
+
+            step.DryRun = true;
+            Assert.That(step.RunAsync().GetAwaiter().GetResult(), Is.True);
+
+            Assert.That(step.LastUploadDetail, Does.Not.Contain("上传返回"), "每次执行都重写摘要");
+        }
+
+        #endregion
+
         #region 引用解析
 
         [Test]

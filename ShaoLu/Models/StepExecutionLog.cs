@@ -77,7 +77,7 @@ namespace ShaoLu.Models
         public DateTime ExecutedAt { get; set; }
 
         /// <summary>
-        /// 执行细节（识别耗时、重试次数、点击坐标等；步骤开启「更多细节」时才有值）
+        /// 执行细节（步骤本次产出的内容与诊断指标；步骤开启「详细日志」时才有值）
         /// </summary>
         [Column(StringLength = -1)]
         public string Details { get; set; }

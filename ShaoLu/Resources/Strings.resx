@@ -2185,7 +2185,7 @@ Details:
     <value>Execution exception</value>
   </data>
   <data name="RecordDetails" xml:space="preserve">
-    <value>More details</value>
+    <value>Detailed log</value>
   </data>
   <data name="Stats_ColDetails" xml:space="preserve">
     <value>Details</value>

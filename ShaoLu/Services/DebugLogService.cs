@@ -20,6 +20,9 @@ namespace ShaoLu.Services
         private static readonly object Gate = new object();
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
 
+        /// <summary>调试日志里「参数」部分的最大长度（字符）：上传 Acbel 的 27 段上传内容也要完整落下，不能再按 800 截断。</summary>
+        private const int MaxDetailsLength = 4000;
+
         /// <summary>测试用：改写日志目录（为 null 时用程序目录下的 logs\debug）</summary>
         internal static string DirectoryOverride { get; set; }
 
@@ -103,7 +106,7 @@ namespace ShaoLu.Services
             sb.AppendLine();
 
             if (!string.IsNullOrWhiteSpace(details))
-                sb.AppendLine($"      参数: {Shorten(details, 800)}");
+                sb.AppendLine($"      参数: {Shorten(details, MaxDetailsLength)}");
 
             if (step.IsError && !string.IsNullOrWhiteSpace(step.ErrorMessage))
                 sb.AppendLine($"      错误: {Shorten(step.ErrorMessage, 400)}");

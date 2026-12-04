@@ -369,7 +369,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -452,7 +452,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -528,7 +528,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -588,7 +588,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -655,7 +655,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -696,7 +696,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -745,7 +745,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -922,7 +922,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -1063,7 +1063,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -1217,7 +1217,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -1311,7 +1311,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -1437,7 +1437,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -1476,7 +1476,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -1548,7 +1548,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -1620,7 +1620,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -1668,7 +1668,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -1797,7 +1797,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
@@ -1843,7 +1843,7 @@
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
                 <CheckBox IsChecked="{Binding EnableLog}" Content="{lex:Loc EnableLog}"/>
-                <!-- 性能开关：只有勾选记录执行日志后才显示「更多细节」 -->
+                <!-- 性能开关：只有勾选记录执行日志后才显示「详细日志」（勾选后详情列记录本步骤产出的内容） -->
                 <CheckBox IsChecked="{Binding RecordDetails}" Content="{lex:Loc RecordDetails}" Margin="12,0,0,0"
                           Visibility="{Binding EnableLog, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>

@@ -360,7 +360,9 @@ namespace ShaoLu.Viewmodels.AutomationStep
 
         private bool _recordDetails;
         /// <summary>
-        /// 是否记录「更多细节」（执行记录窗口的详情列）；默认关闭，避免高频执行时额外开销
+        /// 是否记录「详细日志」：勾选后执行日志的详情列会记下本步骤本次真正产出的内容
+        /// （识别文本、扫码条码、键入的文本、用户输入值、上传 Acbel 的 27 段上传资料与返回码等）。
+        /// 默认关闭，避免高频执行时额外开销。
         /// </summary>
         public bool RecordDetails { get => _recordDetails; set => SetProperty(ref _recordDetails, value); }
 

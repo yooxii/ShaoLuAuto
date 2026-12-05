@@ -216,7 +216,8 @@ namespace ShaoLu
             // 本次会话解压出来的临时工作目录随进程一起清掉（图片本来就在工程包里）
             StepsFile.TryReleaseTempWorkDir(mainViewModel.StepImageWorkDir);
 
-            // 关闭所有子窗口
+            // 关闭所有子窗口（含复用中的扫码窗口：先允许它真正关闭，避免进程被隐藏窗口挂着）
+            Views.WindowScanCode.Shutdown();
             foreach (var window in Application.Current.Windows.Cast<Window>().Where(w => w != this).ToList())
             {
                 window.Close();
@@ -239,6 +240,13 @@ namespace ShaoLu
 
             BuildExamplesMenu();
             BuildRecentFilesMenu();
+
+            // 扫码窗口预热：空闲时先把窗口与句柄建好，第一次扫码就不用现场解析 XAML / 建窗口
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try { Views.WindowScanCode.Prewarm(); }
+                catch { }
+            }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
 
         #region 输入校验

@@ -102,6 +102,10 @@ namespace ShaoLu
         protected override void OnExit(ExitEventArgs e)
         {
             Logger.Info("Program exit...");
+
+            // 复用中的扫码窗口要在退出前真正关掉，别让隐藏窗口把进程挂着
+            try { Views.WindowScanCode.Shutdown(); } catch { }
+
             Logger.Info("Dispose ImageRecognitionBase...");
             var fileServices = Ioc.Default.GetService<FileServices>();
             var stepsViewModel = Ioc.Default.GetService<StepsViewModel>();

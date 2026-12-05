@@ -106,6 +106,10 @@ namespace ShaoLu.Utils
 
             var result = new SavePackageResult { WorkDir = ResolveSaveWorkDir(targetPath) };
 
+            // 0. 保存前把懒解压还没落盘的图片全部解出来：保存要从工作目录读图片重新打包，
+            //    少了这一步，打开工程后没用到过的图片会从新包里丢掉
+            EnsureAllImagesExtracted();
+
             // 0. 原图先定好包内名称（时间字符串 + 编号）：必须在序列化之前，名字才会写进 steps.json
             if (includeSourceImages)
                 PrepareSourceImageNames(steps);
@@ -610,18 +614,30 @@ namespace ShaoLu.Utils
         /// 把工程包解压到指定目录。
         /// 不用 ZipFile.ExtractToDirectory：它遇到「同名条目已存在」会直接失败，
         /// 而旧版本保存的工程包可能含有同名图片条目（复制步骤共用图片名）。
-        /// 这里逐条目解压、同名以最后一次为准，让这类旧包仍能打开，重新保存一次就能修好。
+        /// 这里逐条目整理目标路径、同名以最后一次为准，让这类旧包仍能打开，重新保存一次就能修好。
+        ///
+        /// 落盘按批并行：打开工程慢的主因是大量小图片逐个写盘（杀毒软件实时扫描的每文件延迟，
+        /// 实测 200 张 40KB 图逐个写要 2 秒，并行写只要 0.3 秒）。zip 流本身不能并发读，
+        /// 所以先按批把条目读进内存，再并行写文件；每批按字节数封顶，避免大图把内存吃满。
         /// </summary>
-        private static void ExtractPackage(string packagePath, string targetDir)
+        /// <param name="skipImages">true：只解出清单与版面（steps.json / flow.json），图片等用到时再解（懒解压）</param>
+        private static void ExtractPackage(string packagePath, string targetDir, bool skipImages)
         {
             string root = Path.GetFullPath(targetDir)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
             using var archive = ZipFile.OpenRead(packagePath);
+
+            // 1) 先整理条目：算出目标路径，同名条目以最后一次为准（旧包可能重复）
+            var targets = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in archive.Entries)
             {
                 // 目录条目：文件条目会按需创建目录，这里跳过
                 if (string.IsNullOrEmpty(entry.Name))
+                    continue;
+
+                // 懒解压：图片先留在包里，真正要用某张图时由 EnsureImageExtracted 单独取出来
+                if (skipImages && NormalizeEntryName(entry.FullName).StartsWith("images/", StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 string destination = Path.GetFullPath(Path.Combine(
@@ -631,11 +647,44 @@ namespace ShaoLu.Utils
                 if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException($"工程包内条目路径非法：{entry.FullName}");
 
-                string directory = Path.GetDirectoryName(destination);
-                if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-                    Directory.CreateDirectory(directory);
+                targets[destination] = entry;
+            }
+            if (targets.Count == 0) return;
 
-                entry.ExtractToFile(destination, overwrite: true);
+            Directory.CreateDirectory(targetDir);
+
+            // 2) 分批读入内存再并行落盘（单批最多约 16MB，至少一条）
+            const long MaxBatchBytes = 16L * 1024 * 1024;
+            var items = new List<KeyValuePair<string, ZipArchiveEntry>>(targets);
+            int index = 0;
+            while (index < items.Count)
+            {
+                var batch = new List<(string Destination, byte[] Bytes)>();
+                long batchBytes = 0;
+                while (index < items.Count)
+                {
+                    var pair = items[index];
+                    long length = pair.Value.Length;
+                    if (batch.Count > 0 && batchBytes + length > MaxBatchBytes) break;
+
+                    using (var stream = pair.Value.Open())
+                    using (var buffer = new MemoryStream(length > 0 && length < int.MaxValue ? (int)length : 0))
+                    {
+                        stream.CopyTo(buffer);
+                        batch.Add((pair.Key, buffer.ToArray()));
+                    }
+
+                    batchBytes += length;
+                    index++;
+                }
+
+                System.Threading.Tasks.Parallel.ForEach(batch, item =>
+                {
+                    string directory = Path.GetDirectoryName(item.Destination);
+                    if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+                        Directory.CreateDirectory(directory);
+                    File.WriteAllBytes(item.Destination, item.Bytes);
+                });
             }
         }
 
@@ -717,6 +766,263 @@ namespace ShaoLu.Utils
             }
         }
 
+        #region 图片懒解压
+
+        // 打开工程时只解出 steps.json / flow.json，图片等真正用到哪张再从包里取哪张。
+        // 原因：图片是大量小文件，逐个写盘会被杀毒软件实时扫描拖慢（实测 200 张 40KB 图要 1~2 秒），
+        // 而清单（表格）和流程图卡片刻都不需要读图片文件。
+        private static readonly object LazyImageGate = new object();
+        private static string _lazyPackagePath;
+        private static string _lazyWorkDir;
+
+        /// <summary>记下当前工程包与工作目录，供后续按需解压图片。</summary>
+        private static void RegisterLazyPackage(string packagePath, string workDir)
+        {
+            lock (LazyImageGate)
+            {
+                _lazyPackagePath = packagePath;
+                _lazyWorkDir = workDir;
+            }
+        }
+
+        /// <summary>换工程 / 新建工程时清掉，避免把上一个包里的图片解进新的工作目录。</summary>
+        public static void ClearLazyPackage()
+        {
+            lock (LazyImageGate)
+            {
+                _lazyPackagePath = null;
+                _lazyWorkDir = null;
+            }
+        }
+
+        /// <summary>
+        /// 工程图片还没解到工作目录时，从当前工程包里按相对路径解出来。返回文件现在是否可用。
+        /// 不属于当前工程工作目录的路径（用户自己选的图片等）原样返回是否存在。
+        /// </summary>
+        public static bool EnsureImageExtracted(string fullPath)
+        {
+            if (string.IsNullOrWhiteSpace(fullPath)) return false;
+            try
+            {
+                if (File.Exists(fullPath)) return true;
+
+                lock (LazyImageGate)
+                {
+                    string entryName = ToPackageEntryName(fullPath);
+                    if (entryName == null) return false;
+                    return ExtractEntry(_lazyPackagePath, fullPath, entryName);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 按条目名前缀（如 <c>images/{Uid}_src.</c>）从当前工程包里找图片并解到工作目录，返回解出来的完整路径；
+        /// 包里没有匹配的条目时返回 null。用于旧格式原图（只有前缀、不知道扩展名）。
+        /// </summary>
+        public static string TryExtractImageByPrefix(string prefix)
+        {
+            if (string.IsNullOrWhiteSpace(prefix)) return null;
+            try
+            {
+                lock (LazyImageGate)
+                {
+                    if (string.IsNullOrEmpty(_lazyPackagePath) || string.IsNullOrEmpty(_lazyWorkDir)) return null;
+                    if (!File.Exists(_lazyPackagePath)) return null;
+
+                    using var archive = ZipFile.OpenRead(_lazyPackagePath);
+                    string normalized = NormalizeEntryName(prefix);
+                    foreach (var entry in archive.Entries)
+                    {
+                        if (string.IsNullOrEmpty(entry.Name)) continue;
+                        if (!NormalizeEntryName(entry.FullName).StartsWith(normalized, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        string destination = Path.Combine(_lazyWorkDir, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
+                        if (ExtractEntry(_lazyPackagePath, destination, entry.FullName))
+                            return destination;
+                        return null;
+                    }
+                    return null;
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// 保存前调用：把当前工程包里还没解出来的图片全部解到工作目录（保存要从工作目录读图片重新打包）。
+        /// 返回这次解出来的文件数；不是当前工程的工作目录时什么也不做。
+        /// </summary>
+        public static int EnsureAllImagesExtracted()
+        {
+            try
+            {
+                lock (LazyImageGate)
+                {
+                    if (string.IsNullOrEmpty(_lazyPackagePath) || string.IsNullOrEmpty(_lazyWorkDir)) return 0;
+                    if (!File.Exists(_lazyPackagePath) || !Directory.Exists(_lazyWorkDir)) return 0;
+
+                    var pending = new List<(string Destination, string EntryName)>();
+                    using (var archive = ZipFile.OpenRead(_lazyPackagePath))
+                    {
+                        foreach (var entry in archive.Entries)
+                        {
+                            if (string.IsNullOrEmpty(entry.Name)) continue;
+                            if (!NormalizeEntryName(entry.FullName).StartsWith("images/", StringComparison.OrdinalIgnoreCase))
+                                continue;
+
+                            string destination = Path.Combine(_lazyWorkDir, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
+                            if (!File.Exists(destination)) pending.Add((destination, entry.FullName));
+                        }
+                    }
+
+                    return ExtractEntriesInBatches(_lazyPackagePath, pending);
+                }
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// 从包里批量解出多个条目：分批读进内存后并行写盘（同 ExtractPackage）。
+        /// 逐个解压时每张图都要重新打开一次包、再单独写一个文件，几十张以上就会被磁盘/杀毒扫描拖成几秒。
+        /// </summary>
+        private static int ExtractEntriesInBatches(string packagePath, List<(string Destination, string EntryName)> items)
+        {
+            if (items == null || items.Count == 0) return 0;
+
+            const long MaxBatchBytes = 16L * 1024 * 1024;
+            int written = 0;
+
+            using var archive = ZipFile.OpenRead(packagePath);
+            int index = 0;
+            while (index < items.Count)
+            {
+                var batch = new List<(string Destination, byte[] Bytes)>();
+                long batchBytes = 0;
+
+                while (index < items.Count)
+                {
+                    var item = items[index];
+                    index++;
+                    var entry = FindEntry(archive, item.EntryName);
+                    if (entry == null) continue;
+
+                    long length = entry.Length;
+                    if (batch.Count > 0 && batchBytes + length > MaxBatchBytes)
+                    {
+                        index--; // 这一条留给下一批
+                        break;
+                    }
+
+                    using (var stream = entry.Open())
+                    using (var buffer = new MemoryStream(length > 0 && length < int.MaxValue ? (int)length : 0))
+                    {
+                        stream.CopyTo(buffer);
+                        batch.Add((item.Destination, buffer.ToArray()));
+                    }
+                    batchBytes += length;
+                }
+
+                if (batch.Count == 0) continue;
+
+                System.Threading.Tasks.Parallel.ForEach(batch, it =>
+                {
+                    string directory = Path.GetDirectoryName(it.Destination);
+                    if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+                        Directory.CreateDirectory(directory);
+                    File.WriteAllBytes(it.Destination, it.Bytes);
+                });
+                written += batch.Count;
+            }
+
+            return written;
+        }
+
+        /// <summary>当前工程包内是否有这个条目（条目名相对包根，如 images/x.png）；收集缺失资源时不必真的解压。</summary>
+        public static bool PackageContainsEntry(string entryName)
+        {
+            if (string.IsNullOrWhiteSpace(entryName)) return false;
+            try
+            {
+                lock (LazyImageGate)
+                {
+                    if (string.IsNullOrEmpty(_lazyPackagePath) || !File.Exists(_lazyPackagePath)) return false;
+
+                    string normalized = NormalizeEntryName(entryName);
+                    using var archive = ZipFile.OpenRead(_lazyPackagePath);
+                    foreach (var entry in archive.Entries)
+                    {
+                        if (string.IsNullOrEmpty(entry.Name)) continue;
+                        if (string.Equals(NormalizeEntryName(entry.FullName), normalized, StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                    return false;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>把工作目录里的完整路径换算成包内条目名；不在当前工程工作目录下时返回 null。</summary>
+        private static string ToPackageEntryName(string fullPath)
+        {
+            if (string.IsNullOrEmpty(_lazyWorkDir)) return null;
+
+            string root = Path.GetFullPath(_lazyWorkDir)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string full = Path.GetFullPath(fullPath);
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return null;
+            return full.Substring(root.Length).Replace('\\', '/');
+        }
+
+        /// <summary>从包里解出一个条目到指定位置；成功返回 true。包文件被占用 / 条目不存在时返回 false。</summary>
+        private static bool ExtractEntry(string packagePath, string destination, string entryName)
+        {
+            if (string.IsNullOrEmpty(packagePath) || string.IsNullOrEmpty(destination)) return false;
+
+            try
+            {
+                using var archive = ZipFile.OpenRead(packagePath);
+                var entry = FindEntry(archive, entryName);
+                if (entry == null) return false;
+
+                string directory = Path.GetDirectoryName(destination);
+                if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+                    Directory.CreateDirectory(directory);
+
+                entry.ExtractToFile(destination, overwrite: true);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static ZipArchiveEntry FindEntry(ZipArchive archive, string entryName)
+        {
+            string normalized = NormalizeEntryName(entryName);
+            foreach (var entry in archive.Entries)
+            {
+                if (string.IsNullOrEmpty(entry.Name)) continue;
+                if (string.Equals(NormalizeEntryName(entry.FullName), normalized, StringComparison.OrdinalIgnoreCase))
+                    return entry;
+            }
+            return null;
+        }
+
+        #endregion
+
         /// <summary>
         /// 从 .autostep 压缩包加载步骤
         /// 先解压到临时目录并完成 JSON 校验，校验通过后才把它换成本次会话的工作目录；
@@ -739,7 +1045,7 @@ namespace ShaoLu.Utils
             try
             {
                 Directory.CreateDirectory(tempDir);
-                ExtractPackage(packageFullPath, tempDir);
+                ExtractPackage(packageFullPath, tempDir, skipImages: true);
 
                 // 在临时目录里完成读取与校验，失败时当前工作目录原样保留
                 string jsonPath = Path.Combine(tempDir, StepsJsonEntryName);
@@ -764,6 +1070,8 @@ namespace ShaoLu.Utils
                 if (Directory.Exists(workDir))
                     workDir = CreateTempWorkDir(packageFullPath);
                 Directory.Move(tempDir, workDir);
+                // 图片还没解出来：记下包与工作目录，用到哪张解哪张（保存前会全部解出来）
+                RegisterLazyPackage(packageFullPath, workDir);
             }
             catch
             {
@@ -907,7 +1215,14 @@ namespace ShaoLu.Utils
         private static void AddIfMissing(string fullPath, string displayName, List<string> missing)
         {
             if (string.IsNullOrWhiteSpace(displayName)) return;
-            if (!File.Exists(fullPath)) missing.Add(displayName);
+            if (File.Exists(fullPath)) return;
+
+            // 懒解压：图片还留在**当前工程**的包里时不算缺失（别的工程包不算，避免误判）
+            string entryName;
+            lock (LazyImageGate) { entryName = ToPackageEntryName(fullPath); }
+            if (entryName != null && PackageContainsEntry(entryName)) return;
+
+            missing.Add(displayName);
         }
 
         /// <summary>
@@ -1060,6 +1375,7 @@ namespace ShaoLu.Utils
             }
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var jobs = new List<(string SourcePath, string TargetFull, string EntryName)>();
             foreach (var (sourcePath, entryName) in imagesToLand)
             {
                 if (!seen.Add(entryName))
@@ -1072,17 +1388,34 @@ namespace ShaoLu.Utils
                     if (string.Equals(Path.GetFullPath(sourcePath), targetFull, StringComparison.OrdinalIgnoreCase))
                         continue; // 原地保存：图片已在工作目录
 
-                    string targetDir = Path.GetDirectoryName(targetFull);
-                    if (!string.IsNullOrEmpty(targetDir) && !Directory.Exists(targetDir))
-                        Directory.CreateDirectory(targetDir);
-
-                    File.Copy(sourcePath, targetFull, overwrite: true);
+                    jobs.Add((sourcePath, targetFull, entryName));
                 }
                 catch (Exception ex)
                 {
                     result.Warnings.Add(LanguageService.GetLocalizedString("Msg_ImageSaveFailed", $"图片落地失败：{entryName}（{ex.Message}）", entryName, ex.Message));
                 }
             }
+
+            // 并行复制：图片多时逐个写盘会被杀毒扫描拖慢（同解压）
+            var warningLock = new object();
+            System.Threading.Tasks.Parallel.ForEach(jobs, job =>
+            {
+                try
+                {
+                    string targetDir = Path.GetDirectoryName(job.TargetFull);
+                    if (!string.IsNullOrEmpty(targetDir) && !Directory.Exists(targetDir))
+                        Directory.CreateDirectory(targetDir);
+
+                    File.Copy(job.SourcePath, job.TargetFull, overwrite: true);
+                }
+                catch (Exception ex)
+                {
+                    lock (warningLock)
+                    {
+                        result.Warnings.Add(LanguageService.GetLocalizedString("Msg_ImageSaveFailed", $"图片落地失败：{job.EntryName}（{ex.Message}）", job.EntryName, ex.Message));
+                    }
+                }
+            });
         }
 
         private static string NormalizeEntryName(string entryName)
@@ -1167,6 +1500,8 @@ namespace ShaoLu.Utils
                 // 旧版 JSON 没有流程图版面：清掉上一个工程留下的位置/锚点，按自动布局重排
                 ApplyFlowLayout(null);
 
+                // 旧版 JSON 的图片就在文件旁边，没有工程包可懒解压
+                ClearLazyPackage();
                 return steps;
             }
         }

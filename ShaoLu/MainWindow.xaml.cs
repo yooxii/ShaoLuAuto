@@ -429,7 +429,8 @@ namespace ShaoLu
 
             stepsViewModel.AutomationStepBases.Clear();
             stepsViewModel.ClearUndoRedo();
-            // 新建工程：流程图版式（节点位置/锚定/连线锚点）一并重置
+            // 新建工程：流程图版式（节点位置/锚定/连线锚点）一并重置，图片懒解压的包记录也清掉
+            StepsFile.ClearLazyPackage();
             Services.FlowLayoutStore.Clear();
             Services.FlowEdgeAnchorStore.Clear();
             Services.FlowPortStore.Clear();
@@ -509,8 +510,7 @@ namespace ShaoLu
                     mainViewModel.StepImageWorkDir = Path.GetDirectoryName(filePath);
                 }
 
-                stepsViewModel.AutomationStepBases.Clear();
-                stepsViewModel.InsertSteps(loadedSteps, cloneSteps: false);
+                stepsViewModel.LoadSteps(loadedSteps);
                 stepsViewModel.ClearUndoRedo();
 
                 // 记录到最近打开文件列表

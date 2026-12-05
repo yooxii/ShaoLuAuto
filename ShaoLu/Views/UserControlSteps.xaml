@@ -405,8 +405,9 @@
                             <DataGridTextColumn Header="{lex:Loc StepFalseGoto}" Binding="{Binding FalseGotoLineNo, Mode=OneWay}" Width="*" IsReadOnly="True" CanUserSort="False"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <!-- 流程图视图：与表格互斥显示，共用同一份步骤数据 -->
-                    <views:UserControlFlow x:Name="FlowView" Visibility="Collapsed"/>
+                    <!-- 流程图视图：与表格互斥显示，共用同一份步骤数据。画布本身在第一次切到流程图时才创建（懒加载） -->
+                    <ContentControl x:Name="FlowHost" Visibility="Collapsed"
+                                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
                     </Grid>
                 </GroupBox>
                 <GridSplitter x:Name="StepsSplitter" Grid.Column="1" Width="3" Margin="0,3,0,3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#FFDDDDDD" />

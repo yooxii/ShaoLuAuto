@@ -120,11 +120,34 @@ namespace ShaoLu.Views
                 _vm.AutomationStepBases.CollectionChanged += Steps_CollectionChanged;
         }
 
+        /// <summary>流程图是否真的显示着（折叠时不构建图，等切过来再建）</summary>
+        private bool IsGraphVisible => Visibility == Visibility.Visible;
+
+        private bool _rebuildScheduled;
+
         private void Steps_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
-            RebuildGraph();
-            Dispatcher.BeginInvoke(new Action(ApplyAutoLayoutForUnplacedNodes),
-                System.Windows.Threading.DispatcherPriority.Background);
+            // 打开工程会逐条插入步骤：这里以前每条都整图重建，步骤越多越慢（O(n²)）。
+            // 流程图没显示时干脆不建（切过来时 RefreshView 会重建一次），显示中则合并成一次重建。
+            if (!IsGraphVisible) return;
+
+            ScheduleRebuild();
+        }
+
+        /// <summary>合并连续变化：同一轮消息里多次改动只重建一次（打开工程时可能是几百次 Add）</summary>
+        private void ScheduleRebuild()
+        {
+            if (_rebuildScheduled) return;
+            _rebuildScheduled = true;
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _rebuildScheduled = false;
+                if (!IsGraphVisible) return;
+                RebuildGraph();
+                ApplyAutoLayoutForUnplacedNodes();
+                ScheduleRoute();
+            }), System.Windows.Threading.DispatcherPriority.Background);
         }
 
         private void Vm_PropertyChanged(object sender, PropertyChangedEventArgs e)

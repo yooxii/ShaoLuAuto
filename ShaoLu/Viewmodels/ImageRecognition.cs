@@ -83,8 +83,12 @@ namespace ShaoLu.Viewmodels.AutomationStep
         {
             get
             {
-                if (!string.IsNullOrEmpty(ImagePath) && File.Exists(ImagePath))
-                    return ImagePath;
+                if (!string.IsNullOrEmpty(ImagePath))
+                {
+                    // 懒解压：工程包里的原图还没解出来时先解出来，不然会被当成“原图已失效”
+                    ShaoLu.Utils.StepsFile.EnsureImageExtracted(ImagePath);
+                    if (File.Exists(ImagePath)) return ImagePath;
+                }
                 return FindPackagedSourceImage();
             }
         }
@@ -168,11 +172,19 @@ namespace ShaoLu.Viewmodels.AutomationStep
                 if (!string.IsNullOrEmpty(SourceImageName))
                 {
                     string exact = Path.Combine(workDir, SourceImageName.Replace('/', Path.DirectorySeparatorChar));
+                    // 懒解压：图片还留在工程包里时先解到工作目录
+                    ShaoLu.Utils.StepsFile.EnsureImageExtracted(exact);
                     if (File.Exists(exact)) return exact;
                 }
 
                 string imagesDir = Path.Combine(workDir, "images");
-                if (!Directory.Exists(imagesDir)) return null;
+                if (!Directory.Exists(imagesDir))
+                {
+                    // 旧格式原图只有 images/{Uid}_src.* 这种约定名：按前缀从包里解出来
+                    string legacy = ShaoLu.Utils.StepsFile.TryExtractImageByPrefix($"images/{Uid}_src");
+                    if (!string.IsNullOrEmpty(legacy)) return legacy;
+                    return null;
+                }
                 return Directory.GetFiles(imagesDir, $"{Uid}_src.*").FirstOrDefault();
             }
             catch
@@ -613,7 +625,10 @@ namespace ShaoLu.Viewmodels.AutomationStep
             {
                 try
                 {
-                    if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                    if (string.IsNullOrEmpty(path)) continue;
+                    // 懒解压：图片还留在工程包里时先解到工作目录
+                    ShaoLu.Utils.StepsFile.EnsureImageExtracted(path);
+                    if (File.Exists(path))
                     {
                         // 用 StreamSource 流式加载：避免 UriSource 按 URI 缓存导致同路径文件更新后仍返回旧图，且不锁文件
                         var bitmap = new System.Windows.Media.Imaging.BitmapImage();
@@ -731,6 +746,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
                 return false;
 
             string fullPath = CroppedImageFullPath;
+            if (!string.IsNullOrEmpty(fullPath)) ShaoLu.Utils.StepsFile.EnsureImageExtracted(fullPath);
             if (string.IsNullOrEmpty(fullPath) || !File.Exists(fullPath))
                 return false;
 

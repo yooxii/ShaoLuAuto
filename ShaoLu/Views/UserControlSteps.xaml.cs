@@ -35,8 +35,7 @@ namespace ShaoLu.Views
             // 宽度变化时自动决定组别是全部展开还是折叠
             Loaded += (_, __) => RefreshToolbarGroupLayout();
             SizeChanged += (_, __) => RefreshToolbarGroupLayout();
-            // 流程图窗口内全屏：让出编辑区，详情面板改成悬浮；选中变化决定它显不显示
-            FlowView.FullscreenChanged += FlowView_FullscreenChanged;
+            // 流程图窗口内全屏与集合变化的订阅都在流程图视图创建时挂上（懒创建，见 FlowView 属性）
             stepsViewModel.PropertyChanged += StepsViewModel_PropertyChanged;
         }
 
@@ -179,13 +178,34 @@ namespace ShaoLu.Views
         private void TableViewToggle_Checked(object sender, RoutedEventArgs e) => ApplyFlowView(false);
 
         /// <summary>当前是否处于流程图视图</summary>
-        public bool IsFlowViewVisible => FlowView != null && FlowView.Visibility == Visibility.Visible;
+        public bool IsFlowViewVisible => _flowView != null && _flowView.Visibility == Visibility.Visible;
 
         /// <summary>保存工程前把流程图的节点位置落到布局表里（没进过流程图就跳过）</summary>
-        public void CommitFlowLayout() => FlowView?.CommitLayoutToStore();
+        public void CommitFlowLayout() => _flowView?.CommitLayoutToStore();
 
         /// <summary>外部切换表格 / 流程图（两个工具栏按钮互斥）</summary>
         public void ShowFlowView(bool showFlow) => ApplyFlowView(showFlow);
+
+        private UserControlFlow _flowView;
+
+        /// <summary>
+        /// 流程图视图：第一次切到流程图时才创建（懒惰加载）。
+        /// 不打开流程图时既不解析 Nodify 画布，也不会因为步骤集合变化而建节点——
+        /// 打开步骤多的工程时，这里以前会随着每条步骤逐次重建整张图，越开越慢。
+        /// </summary>
+        private UserControlFlow FlowView
+        {
+            get
+            {
+                if (_flowView == null)
+                {
+                    _flowView = new UserControlFlow();
+                    _flowView.FullscreenChanged += FlowView_FullscreenChanged;
+                    FlowHost.Content = _flowView;
+                }
+                return _flowView;
+            }
+        }
 
         private bool _syncingViewToggle;
 
@@ -193,8 +213,10 @@ namespace ShaoLu.Views
         {
             if (StepsBox != null)
                 StepsBox.Visibility = showFlow ? Visibility.Collapsed : Visibility.Visible;
-            if (FlowView != null)
-                FlowView.Visibility = showFlow ? Visibility.Visible : Visibility.Collapsed;
+            if (FlowHost != null)
+                FlowHost.Visibility = showFlow ? Visibility.Visible : Visibility.Collapsed;
+            if (_flowView != null)
+                _flowView.Visibility = showFlow ? Visibility.Visible : Visibility.Collapsed;
 
             // 两个按钮互斥：同步勾选状态（同步过程里不再递归处理）
             if (_syncingViewToggle) return;
@@ -210,10 +232,15 @@ namespace ShaoLu.Views
             }
 
             // 切回表格视图时自动退出全屏，避免表格被撑宽、详情面板被收起
-            if (!showFlow) FlowView?.ExitFullscreen();
+            if (!showFlow) _flowView?.ExitFullscreen();
 
             if (showFlow)
-                FlowView?.RefreshView();
+            {
+                // 首次切过来才创建画布并构建节点
+                var view = FlowView;
+                view.Visibility = Visibility.Visible;
+                view.RefreshView();
+            }
         }
 
         #region 流程图窗口内全屏
@@ -339,7 +366,7 @@ namespace ShaoLu.Views
         public bool CanRouteUndo()
         {
             if (IsFlowViewVisible)
-                return FlowView.CanUndoFromRouter();
+                return _flowView.CanUndoFromRouter();
             return IsFocusInStepDetails()
                 ? stepsViewModel.UndoStepCommand.CanExecute(null)
                 : stepsViewModel.UndoCommand.CanExecute(null);
@@ -348,7 +375,7 @@ namespace ShaoLu.Views
         public bool CanRouteRedo()
         {
             if (IsFlowViewVisible)
-                return FlowView.CanRedoFromRouter();
+                return _flowView.CanRedoFromRouter();
             return IsFocusInStepDetails()
                 ? stepsViewModel.RedoStepCommand.CanExecute(null)
                 : stepsViewModel.RedoCommand.CanExecute(null);
@@ -359,7 +386,7 @@ namespace ShaoLu.Views
         {
             if (IsFlowViewVisible)
             {
-                FlowView.UndoFromRouter();
+                _flowView.UndoFromRouter();
                 return;
             }
             if (IsFocusInStepDetails())
@@ -373,7 +400,7 @@ namespace ShaoLu.Views
         {
             if (IsFlowViewVisible)
             {
-                FlowView.RedoFromRouter();
+                _flowView.RedoFromRouter();
                 return;
             }
             if (IsFocusInStepDetails())

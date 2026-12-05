@@ -32,6 +32,7 @@ namespace NUnitTest
         public void TearDown()
         {
             StepsFile.WorkDirResolver = _originalWorkDirResolver;
+            StepsFile.ClearLazyPackage();
             try
             {
                 if (Directory.Exists(_testDir))
@@ -235,7 +236,14 @@ namespace NUnitTest
             string[] staged = Directory.GetDirectories(StepsFile.TempWorkRoot, "tempdir-*");
             Assert.That(staged, Is.Not.Empty, "解压出来的图片应在临时工作目录里");
             string newest = staged.OrderByDescending(Directory.GetLastWriteTime).First();
-            Assert.That(File.Exists(Path.Combine(newest, "images", "burnin_good.png")), Is.True);
+            string stagedImage = Path.Combine(newest, "images", "burnin_good.png");
+
+            // 懒解压：打开工程时不写图片文件（大量小文件逐个写会被杀毒扫描拖慢），
+            // 但图片不算缺失、需要时能从包里解出来（保存前会全部解出来）
+            Assert.That(StepsFile.CollectMissingAssets(loaded, newest), Is.Empty,
+                "图片还在包里时不应报缺失");
+            StepsFile.EnsureAllImagesExtracted();
+            Assert.That(File.Exists(stagedImage), Is.True, "需要图片时能从工程包里解出来");
 
             foreach (string dir in staged)
                 StepsFile.TryReleaseTempWorkDir(dir);

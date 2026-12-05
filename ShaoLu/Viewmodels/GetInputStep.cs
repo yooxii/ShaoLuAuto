@@ -564,6 +564,9 @@ namespace ShaoLu.Viewmodels.AutomationStep
         {
             try
             {
+                // 懒解压：图片还留在工程包里时先解到工作目录
+                ShaoLu.Utils.StepsFile.EnsureImageExtracted(path);
+
                 var bitmap = new System.Windows.Media.Imaging.BitmapImage();
                 bitmap.BeginInit();
                 bitmap.UriSource = new Uri(path);
@@ -608,6 +611,8 @@ namespace ShaoLu.Viewmodels.AutomationStep
 
                 // 图像相对定位：匹配裁剪图后按点击点偏移读取（物理像素）
                 string fullPath = item.CroppedImageFullPath;
+                // 懒解压：图片还留在工程包里时先解到工作目录
+                if (!string.IsNullOrEmpty(fullPath)) ShaoLu.Utils.StepsFile.EnsureImageExtracted(fullPath);
                 if (string.IsNullOrEmpty(fullPath) || !File.Exists(fullPath))
                     throw new Exception(LanguageService.GetLocalizedString("No_Cropimage_Warning", "No Croped picture"));
 

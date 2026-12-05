@@ -260,7 +260,8 @@ namespace ShaoLu.Viewmodels
         {
             AutomationStepBases.CollectionChanged += (s, e) =>
             {
-                UpdateAutomationStepBases();
+                // 打开工程时是批量加入（几百条）：批量期间不逐条重算行号，最后统一刷新一次
+                if (!_bulkLoading) UpdateAutomationStepBases();
                 if (e.OldItems != null)
                 {
                     foreach (var item in e.OldItems)
@@ -272,6 +273,28 @@ namespace ShaoLu.Viewmodels
                     }
                 }
             };
+        }
+
+        /// <summary>批量加入步骤期间置位：跳过逐条的行号重算（打开工程的主要开销之一）</summary>
+        private bool _bulkLoading;
+
+        /// <summary>
+        /// 整体替换步骤列表（打开工程用）：先清空再批量加入，行号与命令状态最后统一刷新一次。
+        /// </summary>
+        public void LoadSteps(ObservableCollection<AutomationStepBase> steps)
+        {
+            _bulkLoading = true;
+            try
+            {
+                AutomationStepBases.Clear();
+                InsertSteps(steps, cloneSteps: false);
+            }
+            finally
+            {
+                _bulkLoading = false;
+            }
+
+            UpdateAutomationStepBases();
         }
 
         private void UpdateAutomationStepBases()
@@ -2292,6 +2315,8 @@ namespace ShaoLu.Viewmodels
                 if (string.IsNullOrEmpty(workDir)) return false;
                 string fullPath = Path.Combine(workDir,
                     templateName.Replace('/', Path.DirectorySeparatorChar));
+                // 懒解压：烧录判据模板还留在工程包里时先解到工作目录
+                StepsFile.EnsureImageExtracted(fullPath);
                 if (!File.Exists(fullPath)) return false;
 
                 using (var template = new System.Drawing.Bitmap(fullPath))

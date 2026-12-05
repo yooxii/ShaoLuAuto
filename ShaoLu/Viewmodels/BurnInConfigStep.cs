@@ -395,6 +395,8 @@ namespace ShaoLu.Viewmodels.AutomationStep
         {
             try
             {
+                // 懒解压：模板还留在工程包里时先解到工作目录
+                ShaoLu.Utils.StepsFile.EnsureImageExtracted(path);
                 if (!System.IO.File.Exists(path)) return null;
                 // 流式加载：避免 UriSource 按 URI 缓存导致同路径文件更新后仍返回旧图
                 var bitmap = new System.Windows.Media.Imaging.BitmapImage();

@@ -64,6 +64,7 @@ namespace NUnitTest
         [TearDown]
         public void TearDown()
         {
+            StepsFile.ClearLazyPackage();
             if (IocProviderField != null && _originalIocProviderCaptured)
             {
                 IocProviderField.SetValue(CommunityToolkit.Mvvm.DependencyInjection.Ioc.Default, _originalIocProvider);
@@ -147,8 +148,12 @@ namespace NUnitTest
                 var candidate = step as ClickImageStep;
                 Assert.That(candidate, Is.Not.Null);
                 Assert.That(candidate.CroppedImageName, Is.Not.Null.And.Not.Empty);
+
+                // 懒解压：打开工程时图片先留在包里，用到时（读预览 / 跑步骤）才解到工作目录
+                Assert.That(candidate.CroppedImg, Is.Not.Null,
+                    $"重新打开后图片必须可用：{candidate.CroppedImageFullPath}");
                 Assert.That(File.Exists(candidate.CroppedImageFullPath), Is.True,
-                    $"重新打开后图片必须存在：{candidate.CroppedImageFullPath}");
+                    "用到图片时应已从工程包里解出来");
             }
 
             var missing = StepsFile.CollectMissingAssets(loaded, _main.StepImageWorkDir);
@@ -187,6 +192,51 @@ namespace NUnitTest
             Assert.That(step.LastCroppedImageSaved, Is.True);
             Assert.That(File.Exists(step.CroppedImageFullPath), Is.True);
             Assert.That(step.CroppedImageName, Is.EqualTo($"images/{step.Uid}.png"));
+        }
+
+        [Test]
+        public void ReopenPackage_ImagesStayInPackageUntilNeeded_SaveKeepsThem()
+        {
+            var step = CreateStepWithCroppedImage("原步骤");
+            string packagePath = Path.Combine(_testDir, "lazy.autostep");
+            StepsFile.SaveAsAutoStepPackage(new ObservableCollection<AutomationStepBase> { step }, packagePath);
+
+            var loaded = StepsFile.LoadFromAutoStepPackage(packagePath);
+            string loadedWorkDir = _main.StepImageWorkDir;
+            try
+            {
+                var reopened = (ClickImageStep)loaded[0];
+                Assert.That(File.Exists(reopened.CroppedImageFullPath), Is.False,
+                    "打开工程时图片先留在包里（大量小文件逐个写盘会被杀毒扫描拖慢）");
+                Assert.That(StepsFile.CollectMissingAssets(loaded, loadedWorkDir), Is.Empty,
+                    "图片还在包里时不算缺失");
+
+                // 真正用到图片时才解出来
+                Assert.That(reopened.CroppedImg, Is.Not.Null);
+                Assert.That(File.Exists(reopened.CroppedImageFullPath), Is.True, "用到图片时应已从包里解出来");
+            }
+            finally
+            {
+                StepsFile.TryReleaseTempWorkDir(loadedWorkDir);
+            }
+
+            // 再打开一次（图片还没解出来的状态）直接保存：保存前必须补齐图片，不能把图弄丢
+            var loadedAgain = StepsFile.LoadFromAutoStepPackage(packagePath);
+            string lazyWorkDir = _main.StepImageWorkDir;
+            try
+            {
+                string resavedPath = Path.Combine(_testDir, "lazy_resaved.autostep");
+                StepsFile.SaveAsAutoStepPackage(loadedAgain, resavedPath, includeSourceImages: false);
+
+                var resaved = StepsFile.LoadFromAutoStepPackage(resavedPath);
+                Assert.That(((ClickImageStep)resaved[0]).CroppedImg, Is.Not.Null,
+                    "保存过的工程重新打开后图片仍然可用");
+            }
+            finally
+            {
+                StepsFile.TryReleaseTempWorkDir(lazyWorkDir);
+                StepsFile.TryReleaseTempWorkDir(_main.StepImageWorkDir);
+            }
         }
 
         private sealed class TestServices : IServiceProvider

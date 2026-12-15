@@ -20,7 +20,7 @@
     <ApplicationRevision>0</ApplicationRevision>
     <!-- 版本号三处一致：本行 ApplicationVersion + Properties\AssemblyInfo.cs 的
          AssemblyVersion / AssemblyFileVersion。tools\build-app.ps1 每次构建都会校验。 -->
-    <ApplicationVersion>0.8.1.2642</ApplicationVersion>
+    <ApplicationVersion>0.8.1.2643</ApplicationVersion>
     <UseApplicationTrust>false</UseApplicationTrust>
     <CreateDesktopShortcut>true</CreateDesktopShortcut>
     <PublishWizardCompleted>true</PublishWizardCompleted>
@@ -583,11 +583,14 @@
     <PackageReference Include="NLog.Schema">
       <Version>6.1.4</Version>
     </PackageReference>
+    <!-- OpenCV 4.13 的 Windows 原生库由 VS 2026（MSVC 19.51）构建，VS 2026 已不再支持 Windows 7，
+         在 Win7 上执行图像识别会闪退；这里固定使用 4.11.0.20250507（VS 2022 / MSVC 19.43 构建，支持 Win7 SP1）。
+         升级前必须确认原生库仍能在 Windows 7 SP1 上运行。 -->
     <PackageReference Include="OpenCvSharp4.Extensions">
-      <Version>4.13.0.20260627</Version>
+      <Version>4.11.0.20250507</Version>
     </PackageReference>
-    <PackageReference Include="OpenCvSharp4.runtime.win.slim">
-      <Version>4.13.0.20260627</Version>
+    <PackageReference Include="OpenCvSharp4.runtime.win">
+      <Version>4.11.0.20250507</Version>
     </PackageReference>
     <PackageReference Include="System.Drawing.Common">
       <Version>10.0.10</Version>
@@ -638,7 +641,7 @@
     </ProjectReference>
   </ItemGroup>
   <!--
-    去重：OpenCvSharp4.runtime.win.slim 的原生库 OpenCvSharpExtern.dll（约 53 MB）会进两处——
+    去重：OpenCvSharp4.runtime.win 的原生库 OpenCvSharpExtern.dll（约 62 MB）会进两处——
     包自带 .props 把它放到 dll\x64\（WindowsLibraryLoader 在 net4x 下的查找路径），
     NuGet 的运行时资产又按 runtimes\win-x64\native 复制一份到输出根目录。
     包里的 .targets 只清理了 SDK 风格工程的 RuntimeCopyLocalItems，legacy 工程不生效，
@@ -648,8 +651,21 @@
     <ItemGroup>
       <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
                                Condition="'%(Filename)%(Extension)' == 'OpenCvSharpExtern.dll'" />
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+                               Condition="$([System.String]::Copy('%(Filename)').StartsWith('opencv_videoio_ffmpeg'))" />
     </ItemGroup>
-    <Message Importance="normal" Text="去重：不再把 OpenCvSharpExtern.dll 复制到输出根目录（保留 dll\x64\ 那一份）" />
+    <Message Importance="normal" Text="去重：不再把 OpenCvSharpExtern.dll / opencv_videoio_ffmpeg*.dll 复制到输出根目录（保留 dll\x64\ 那一份）" />
+  </Target>
+  <!--
+    本程序只在 x64 下运行：OpenCvSharp4.runtime.win 的 .props 同时把 dll\x86 那一套原生库
+    （约 66 MB，含 x86 的 OpenCvSharpExtern.dll 与 ffmpeg）也挂成 Content；这里在生成复制清单前
+    把 x86 两项去掉，避免输出目录/发布包里同时出现两份 OpenCvSharpExtern.dll。
+  -->
+  <Target Name="RemoveOpenCvX86NativeCopies" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <Content Remove="@(Content)"
+               Condition="'%(Content.Link)' != '' and $([System.String]::Copy('%(Content.Link)').StartsWith('dll\x86\'))" />
+    </ItemGroup>
   </Target>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

@@ -27,6 +27,15 @@ namespace ShaoLu.Models
 
         /// <summary>用户点击「稍后提醒」后，在此时间（UTC）前不再自动提示</summary>
         public DateTime? PostponeUntilUtc { get; set; }
+
+        /// <summary>已下载解压并校验完成、等待用户重启安装的版本号</summary>
+        public string PendingUpdateVersion { get; set; } = string.Empty;
+
+        /// <summary>待安装更新的解压目录（程序根目录）</summary>
+        public string PendingUpdateExtractedRoot { get; set; } = string.Empty;
+
+        /// <summary>待安装更新的临时工作目录（安装成功后由更新脚本清理）</summary>
+        public string PendingUpdateWorkRoot { get; set; } = string.Empty;
     }
 
     public class UserSettingsModel

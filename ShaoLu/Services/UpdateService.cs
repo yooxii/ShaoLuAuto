@@ -62,6 +62,34 @@ namespace ShaoLu.Services
         public string Sha256 { get; set; } = string.Empty;
     }
 
+    public enum UpdateProgressStage
+    {
+        Downloading,
+        Verifying,
+        Extracting,
+        Done
+    }
+
+    public sealed class UpdateProgress
+    {
+        public UpdateProgressStage Stage { get; set; }
+        public long BytesDone { get; set; }
+        public long TotalBytes { get; set; }
+        public int FilesDone { get; set; }
+        public int FilesTotal { get; set; }
+
+        /// <summary>0~100；总量未知或校验阶段返回 0，由界面按阶段处理。</summary>
+        public double Percent
+        {
+            get
+            {
+                if (Stage == UpdateProgressStage.Done) return 100;
+                if (TotalBytes <= 0) return 0;
+                return Math.Max(0, Math.Min(100, BytesDone * 100.0 / TotalBytes));
+            }
+        }
+    }
+
     /// <summary>
     /// 共享目录更新：读取 update.json，比较版本、校验安装包、在当前程序退出后覆盖文件并重新启动。
     /// 更新包不覆盖用户数据（设置、工程、扩展目录、日志等都不在安装包内）。
@@ -225,15 +253,19 @@ namespace ShaoLu.Services
         }
 
         /// <summary>把更新包复制到临时目录、校验并解压。不会改动当前程序目录。</summary>
-        public static Task<PreparedUpdate> PrepareUpdateAsync(UpdateInfo info, CancellationToken cancellationToken = default)
+        public static Task<PreparedUpdate> PrepareUpdateAsync(
+            UpdateInfo info,
+            IProgress<UpdateProgress> progress = null,
+            CancellationToken cancellationToken = default)
         {
-            return PrepareUpdateCoreAsync(info, cancellationToken, verifyPackageVersion: true);
+            return PrepareUpdateCoreAsync(info, cancellationToken, verifyPackageVersion: true, progress: progress);
         }
 
         internal static async Task<PreparedUpdate> PrepareUpdateCoreAsync(
             UpdateInfo info,
             CancellationToken cancellationToken,
-            bool verifyPackageVersion)
+            bool verifyPackageVersion,
+            IProgress<UpdateProgress> progress = null)
         {
             if (info == null) throw new ArgumentNullException(nameof(info));
             if (string.IsNullOrWhiteSpace(info.PackagePath) || !File.Exists(info.PackagePath))
@@ -250,7 +282,13 @@ namespace ShaoLu.Services
 
             try
             {
-                await CopyFileAsync(info.PackagePath, localZip, cancellationToken).ConfigureAwait(false);
+                progress?.Report(new UpdateProgress
+                {
+                    Stage = UpdateProgressStage.Downloading,
+                    BytesDone = 0,
+                    TotalBytes = info.Size > 0 ? info.Size : new FileInfo(info.PackagePath).Length
+                });
+                await CopyFileAsync(info.PackagePath, localZip, cancellationToken, progress).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var localFile = new FileInfo(localZip);
@@ -260,6 +298,12 @@ namespace ShaoLu.Services
                         $"更新包大小不一致（清单 {info.Size} 字节，实际 {localFile.Length} 字节）。");
                 }
 
+                progress?.Report(new UpdateProgress
+                {
+                    Stage = UpdateProgressStage.Verifying,
+                    TotalBytes = info.Size > 0 ? info.Size : localFile.Length,
+                    BytesDone = localFile.Length
+                });
                 string actualHash = ComputeSha256(localZip);
                 if (!string.IsNullOrWhiteSpace(info.Sha256) &&
                     !string.Equals(actualHash, info.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -269,7 +313,7 @@ namespace ShaoLu.Services
 
                 string extractRoot = Path.Combine(workRoot, "extract");
                 Directory.CreateDirectory(extractRoot);
-                await Task.Run(() => ZipFile.ExtractToDirectory(localZip, extractRoot), cancellationToken).ConfigureAwait(false);
+                await ExtractZipAsync(localZip, extractRoot, progress, cancellationToken).ConfigureAwait(false);
 
                 string packageRoot = FindExecutableRoot(extractRoot);
                 if (packageRoot == null)
@@ -287,7 +331,7 @@ namespace ShaoLu.Services
                     }
                 }
 
-                return new PreparedUpdate
+                var prepared = new PreparedUpdate
                 {
                     VersionText = info.VersionText,
                     WorkRoot = workRoot,
@@ -295,6 +339,8 @@ namespace ShaoLu.Services
                     PackagePath = localZip,
                     Sha256 = actualHash
                 };
+                progress?.Report(new UpdateProgress { Stage = UpdateProgressStage.Done, BytesDone = 1, TotalBytes = 1 });
+                return prepared;
             }
             catch
             {
@@ -303,14 +349,145 @@ namespace ShaoLu.Services
             }
         }
 
-        private static async Task CopyFileAsync(string source, string destination, CancellationToken cancellationToken)
+        private static async Task CopyFileAsync(
+            string source,
+            string destination,
+            CancellationToken cancellationToken,
+            IProgress<UpdateProgress> progress)
         {
             using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true))
             using (var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
             {
-                await input.CopyToAsync(output, 81920, cancellationToken).ConfigureAwait(false);
+                long total = input.Length;
+                long done = 0;
+                long lastReported = 0;
+                byte[] buffer = new byte[81920];
+                int read;
+                while ((read = await input.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    await output.WriteAsync(buffer, 0, read, cancellationToken).ConfigureAwait(false);
+                    done += read;
+                    if (done - lastReported >= 262144 || done == total)
+                    {
+                        lastReported = done;
+                        progress?.Report(new UpdateProgress
+                        {
+                            Stage = UpdateProgressStage.Downloading,
+                            BytesDone = done,
+                            TotalBytes = total
+                        });
+                    }
+                }
                 await output.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
+        }
+
+        private static async Task ExtractZipAsync(
+            string zipPath,
+            string extractRoot,
+            IProgress<UpdateProgress> progress,
+            CancellationToken cancellationToken)
+        {
+            string rootFull = Path.GetFullPath(extractRoot);
+            if (!rootFull.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+                rootFull += Path.DirectorySeparatorChar;
+
+            using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+            {
+                var fileEntries = archive.Entries
+                    .Where(e => !string.IsNullOrEmpty(e.Name))
+                    .ToList();
+                int filesTotal = fileEntries.Count;
+                long totalBytes = fileEntries.Sum(e => e.Length);
+                long bytesDone = 0;
+                int filesDone = 0;
+
+                progress?.Report(new UpdateProgress
+                {
+                    Stage = UpdateProgressStage.Extracting,
+                    BytesDone = 0,
+                    TotalBytes = totalBytes,
+                    FilesDone = 0,
+                    FilesTotal = filesTotal
+                });
+
+                foreach (ZipArchiveEntry entry in fileEntries)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    string destination = Path.GetFullPath(Path.Combine(extractRoot, entry.FullName));
+                    if (!destination.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("更新包包含不安全的相对路径：" + entry.FullName);
+
+                    string directory = Path.GetDirectoryName(destination);
+                    if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+
+                    using (Stream input = entry.Open())
+                    using (var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                    {
+                        byte[] buffer = new byte[81920];
+                        int read;
+                        long lastReported = 0;
+                        while ((read = await input.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false)) > 0)
+                        {
+                            await output.WriteAsync(buffer, 0, read, cancellationToken).ConfigureAwait(false);
+                            bytesDone += read;
+                            if (bytesDone - lastReported >= 262144)
+                            {
+                                lastReported = bytesDone;
+                                progress?.Report(new UpdateProgress
+                                {
+                                    Stage = UpdateProgressStage.Extracting,
+                                    BytesDone = bytesDone,
+                                    TotalBytes = totalBytes,
+                                    FilesDone = filesDone,
+                                    FilesTotal = filesTotal
+                                });
+                            }
+                        }
+                    }
+                    filesDone++;
+                    progress?.Report(new UpdateProgress
+                    {
+                        Stage = UpdateProgressStage.Extracting,
+                        BytesDone = bytesDone,
+                        TotalBytes = totalBytes,
+                        FilesDone = filesDone,
+                        FilesTotal = filesTotal
+                    });
+                }
+            }
+        }
+
+        /// <summary>上次已下载解压完成、用户选择了稍后重启时，复用这份准备好的更新。</summary>
+        public static PreparedUpdate TryReusePreparedUpdate(AppSettings settings, UpdateInfo info)
+        {
+            if (settings?.Update == null || info == null) return null;
+            var update = settings.Update;
+            if (!string.Equals(update.PendingUpdateVersion, info.VersionText, StringComparison.OrdinalIgnoreCase))
+                return null;
+            string root = update.PendingUpdateExtractedRoot;
+            string workRoot = update.PendingUpdateWorkRoot;
+            if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(workRoot) ||
+                !File.Exists(Path.Combine(root, "ShaoLu.exe")) || !Directory.Exists(workRoot))
+                return null;
+            Version exeVersion = ParseVersion(FileVersionInfo.GetVersionInfo(Path.Combine(root, "ShaoLu.exe")).FileVersion);
+            Version expected = info.Version ?? ParseVersion(info.VersionText);
+            if (exeVersion == null || expected == null || exeVersion != expected) return null;
+            return new PreparedUpdate
+            {
+                VersionText = info.VersionText,
+                WorkRoot = workRoot,
+                ExtractedRoot = root,
+                Sha256 = info.Sha256
+            };
+        }
+
+        public static void RememberPendingUpdate(AppSettings settings, PreparedUpdate prepared)
+        {
+            if (settings?.Update == null || prepared == null) return;
+            settings.Update.PendingUpdateVersion = prepared.VersionText;
+            settings.Update.PendingUpdateExtractedRoot = prepared.ExtractedRoot;
+            settings.Update.PendingUpdateWorkRoot = prepared.WorkRoot;
         }
 
         internal static string FindExecutableRoot(string extractRoot)

@@ -2882,4 +2882,53 @@ Copying the update package and verifying its integrity.</value>
   <data name="Update_DirtyBlocked" xml:space="preserve">
     <value>The current project has unsaved changes. Save it before updating.</value>
   </data>
+  <data name="Update_ProgressTitle" xml:space="preserve">
+    <value>Updating</value>
+  </data>
+  <data name="Update_StageDownloading" xml:space="preserve">
+    <value>Downloading update package…</value>
+  </data>
+  <data name="Update_ProgressDownloadDetail" xml:space="preserve">
+    <value>Downloaded {0:0.0} MB / {1:0.0} MB ({2:0}%)</value>
+  </data>
+  <data name="Update_StageVerifying" xml:space="preserve">
+    <value>Verifying update package…</value>
+  </data>
+  <data name="Update_ProgressVerifyingDetail" xml:space="preserve">
+    <value>Download complete. Verifying file size and SHA256.</value>
+  </data>
+  <data name="Update_StageExtracting" xml:space="preserve">
+    <value>Extracting update package…</value>
+  </data>
+  <data name="Update_ProgressExtractDetail" xml:space="preserve">
+    <value>Processed {0} / {1} files, extracted {2:0.0} MB / {3:0.0} MB ({4:0}%)</value>
+  </data>
+  <data name="Update_StageDone" xml:space="preserve">
+    <value>Update package ready</value>
+  </data>
+  <data name="Update_ProgressDoneDetail" xml:space="preserve">
+    <value>Download, verification and extraction completed.</value>
+  </data>
+  <data name="Update_RestartTitle" xml:space="preserve">
+    <value>Update ready</value>
+  </data>
+  <data name="Update_PreparedTitle" xml:space="preserve">
+    <value>Update ready</value>
+  </data>
+  <data name="Update_PendingReadyMessage" xml:space="preserve">
+    <value>New version {0} has been downloaded, verified and extracted.
+
+Restart the application to finish updating. Restart now?</value>
+  </data>
+  <data name="Update_RestartAfterPrepareMessage" xml:space="preserve">
+    <value>New version {0} has been downloaded, verified and extracted.
+
+Restart the application now to finish updating?</value>
+  </data>
+  <data name="Update_BtnRestart" xml:space="preserve">
+    <value>Restart now</value>
+  </data>
+  <data name="Update_BtnRestartLater" xml:space="preserve">
+    <value>Restart later</value>
+  </data>
 </root>

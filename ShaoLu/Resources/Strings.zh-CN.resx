@@ -2882,4 +2882,53 @@
   <data name="Update_DirtyBlocked" xml:space="preserve">
     <value>当前工程有未保存的修改，请先保存工程后再更新。</value>
   </data>
+  <data name="Update_ProgressTitle" xml:space="preserve">
+    <value>正在更新</value>
+  </data>
+  <data name="Update_StageDownloading" xml:space="preserve">
+    <value>正在下载更新包…</value>
+  </data>
+  <data name="Update_ProgressDownloadDetail" xml:space="preserve">
+    <value>已下载 {0:0.0} MB / {1:0.0} MB（{2:0}%）</value>
+  </data>
+  <data name="Update_StageVerifying" xml:space="preserve">
+    <value>正在校验更新包完整性…</value>
+  </data>
+  <data name="Update_ProgressVerifyingDetail" xml:space="preserve">
+    <value>下载完成，正在校验文件大小与 SHA256。</value>
+  </data>
+  <data name="Update_StageExtracting" xml:space="preserve">
+    <value>正在解压更新包…</value>
+  </data>
+  <data name="Update_ProgressExtractDetail" xml:space="preserve">
+    <value>已处理 {0} / {1} 个文件，已解压 {2:0.0} MB / {3:0.0} MB（{4:0}%）</value>
+  </data>
+  <data name="Update_StageDone" xml:space="preserve">
+    <value>更新包已准备完成</value>
+  </data>
+  <data name="Update_ProgressDoneDetail" xml:space="preserve">
+    <value>下载、校验与解压均已完成。</value>
+  </data>
+  <data name="Update_RestartTitle" xml:space="preserve">
+    <value>更新已准备完成</value>
+  </data>
+  <data name="Update_PreparedTitle" xml:space="preserve">
+    <value>更新已准备完成</value>
+  </data>
+  <data name="Update_PendingReadyMessage" xml:space="preserve">
+    <value>新版本 {0} 已下载、校验并解压完成。
+
+重启应用即可完成更新，是否现在重启？</value>
+  </data>
+  <data name="Update_RestartAfterPrepareMessage" xml:space="preserve">
+    <value>新版本 {0} 已下载、校验并解压完成。
+
+是否立即重启应用以完成更新？</value>
+  </data>
+  <data name="Update_BtnRestart" xml:space="preserve">
+    <value>立即重启</value>
+  </data>
+  <data name="Update_BtnRestartLater" xml:space="preserve">
+    <value>稍后重启</value>
+  </data>
 </root>

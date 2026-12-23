@@ -7,8 +7,9 @@
       1. 确定版本号（-Version，否则读 ShaoLu\ShaoLu.csproj 的 ApplicationVersion）。
       2. 构建并打包主体包 AutoShaoLu_<版本>.zip（除非 -SkipBuild 且 zip 已存在）。
       3. 构建并打包 OCR 扩展包（除非 -SkipOcrExtension 或 -SkipBuild 且已有）。
-      4. 更新说明来源优先级：-Notes > -NotesFile > 更新日志.md 末尾最后一段连续条目。
-      5. 复制 zip / OCR 扩展包到共享目录（先写临时名再原子改名），生成 update.json 并校验。
+4. 构建安装包 AutoShaoLu_Setup_<版本>.exe（Inno Setup；除非 -SkipInstaller）。
+5. 更新说明来源优先级：-Notes > -NotesFile > 更新日志.md 末尾最后一段连续条目。
+6. 复制 zip / OCR 扩展包 / 安装包到共享目录（先写临时名再原子改名），生成 update.json 并校验。
          共享目录默认：\\bnt56\品保部\ORT實驗資料\21. ORT Programs\6. AutoShaoLu\测试版
 
 .EXAMPLE
@@ -23,7 +24,9 @@ param(
     [string]$Notes,
     [string]$NotesFile,
     [switch]$SkipBuild,
-    [switch]$SkipOcrExtension
+    [switch]$SkipOcrExtension,
+    [switch]$SkipInstaller,
+    [string]$Iscc
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,6 +35,7 @@ $csproj = Join-Path $root 'ShaoLu\ShaoLu.csproj'
 $publishRoot = Join-Path $root 'ShaoLu\bin\publish'
 $packMain = Join-Path $PSScriptRoot 'pack-release.ps1'
 $packOcr = Join-Path $PSScriptRoot 'pack-ocr-extension.ps1'
+$buildInstaller = Join-Path $PSScriptRoot 'build-installer.ps1'
 $updateLog = Join-Path $root '更新日志.md'
 
 function Resolve-Version {
@@ -109,6 +113,19 @@ try {
         if (-not (Test-Path -LiteralPath $extZip)) { throw "OCR 扩展包没有生成：$extZip" }
     }
 
+    $setupExe = $null
+    $setupHash = $null
+    $setupSize = 0
+    if (-not $SkipInstaller) {
+        Write-Host '==> 构建安装包（Inno Setup）'
+        & $buildInstaller -Version $Version -SkipBuild -Iscc $Iscc
+        if ($LASTEXITCODE -ne 0) { throw '安装包构建失败。' }
+        $setupExe = Join-Path $publishRoot "AutoShaoLu_Setup_$Version.exe"
+        if (-not (Test-Path -LiteralPath $setupExe)) { throw "安装包没有生成：$setupExe" }
+        $setupHash = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash
+        $setupSize = [long](Get-Item -LiteralPath $setupExe).Length
+    }
+
     # ---------- 更新说明 ----------
     if (-not [string]::IsNullOrWhiteSpace($Notes)) {
         $notesText = $Notes.Trim()
@@ -143,6 +160,11 @@ try {
         $manifest.ocrExtensionSha256 = (Get-FileHash -LiteralPath $extZip -Algorithm SHA256).Hash
         $manifest.ocrExtensionSize = [long](Get-Item -LiteralPath $extZip).Length
     }
+    if ($setupExe) {
+        $manifest.installer = [System.IO.Path]::GetFileName($setupExe)
+        $manifest.installerSha256 = $setupHash
+        $manifest.installerSize = $setupSize
+    }
 
     # ---------- 复制到共享目录 ----------
     if (-not (Test-Path -LiteralPath $PublishDir)) {
@@ -162,6 +184,14 @@ try {
         Copy-WithTempName -Source $extZip -Destination $remoteExt
         $remoteExtHash = (Get-FileHash -LiteralPath $remoteExt -Algorithm SHA256).Hash
         if ($remoteExtHash -ne $manifest.ocrExtensionSha256) { throw "共享目录 OCR 扩展包 SHA256 校验不一致：$remoteExt" }
+    }
+    if ($setupExe) {
+        Write-Host '==> 复制安装包到共享目录'
+        $remoteSetup = Join-Path $PublishDir ([System.IO.Path]::GetFileName($setupExe))
+        Copy-WithTempName -Source $setupExe -Destination $remoteSetup
+        $remoteSetupHash = (Get-FileHash -LiteralPath $remoteSetup -Algorithm SHA256).Hash
+        if ($remoteSetupHash -ne $setupHash) { throw "共享目录安装包 SHA256 校验不一致：$remoteSetup" }
+        if ((Get-Item -LiteralPath $remoteSetup).Length -ne $setupSize) { throw "共享目录安装包大小校验不一致：$remoteSetup" }
     }
 
     # ---------- 写 update.json（最后写，保证客户端不会看到指向缺包的清单） ----------
@@ -188,6 +218,7 @@ try {
     Write-Host "==> 版本：$Version"
     Write-Host "==> 主体包：$(Split-Path -Leaf $mainZip)（$([math]::Round($mainSize / 1MB, 1)) MB，SHA256=$mainHash）"
     if ($manifest.Contains('ocrExtension')) { Write-Host "==> 扩展包：AutoShaoLu_OcrExtension.zip" }
+    if ($manifest.Contains('installer')) { Write-Host "==> 安装包：$($manifest.installer)（$([math]::Round($setupSize / 1MB, 1)) MB，SHA256=$setupHash）" }
     Write-Host "==> 更新说明：$(@($notesText -split "`r?`n").Count) 行"
     Write-Host "==> 清单：$remoteManifest"
 }

@@ -2,8 +2,10 @@ using NUnit.Framework;
 using ShaoLu.Models;
 using ShaoLu.Services;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -216,6 +218,49 @@ namespace NUnitTest
                 threw = true;
             }
             Assert.That(threw, Is.True, "SHA256 不一致时必须拒绝更新包");
+        }
+
+        [Test]
+        public async System.Threading.Tasks.Task Prepare_ReportsDownloadAndExtractionProgress()
+        {
+            string packageDir = Path.Combine(_tempDir, "build", "AutoShaoLu_0.9.0.0");
+            Directory.CreateDirectory(packageDir);
+            File.WriteAllText(Path.Combine(packageDir, "ShaoLu.exe"), "dummy");
+            File.WriteAllBytes(Path.Combine(packageDir, "payload.bin"), new byte[700 * 1024]);
+            string zipPath = Path.Combine(_tempDir, "AutoShaoLu_0.9.0.0.zip");
+            ZipFile.CreateFromDirectory(Path.Combine(_tempDir, "build"), zipPath);
+            var info = new UpdateInfo
+            {
+                Version = new Version(0, 9, 0, 0),
+                VersionText = "0.9.0.0",
+                PackagePath = zipPath,
+                PackageFileName = Path.GetFileName(zipPath),
+                Sha256 = UpdateService.ComputeSha256(zipPath),
+                Size = new FileInfo(zipPath).Length
+            };
+
+            var reports = new ProgressCollector();
+            PreparedUpdate prepared = await UpdateService.PrepareUpdateCoreAsync(
+                info, CancellationToken.None, verifyPackageVersion: false, progress: reports);
+            try
+            {
+                Assert.That(reports.Items, Has.Some.Matches<UpdateProgress>(p => p.Stage == UpdateProgressStage.Downloading && p.Percent > 0));
+                Assert.That(reports.Items, Has.Some.Matches<UpdateProgress>(p => p.Stage == UpdateProgressStage.Verifying));
+                Assert.That(reports.Items, Has.Some.Matches<UpdateProgress>(p => p.Stage == UpdateProgressStage.Extracting && p.FilesTotal > 0));
+                Assert.That(reports.Items.Last().Stage, Is.EqualTo(UpdateProgressStage.Done));
+            }
+            finally
+            {
+                try { if (Directory.Exists(prepared.WorkRoot)) Directory.Delete(prepared.WorkRoot, true); } catch { }
+            }
+        }
+
+        private sealed class ProgressCollector : IProgress<UpdateProgress>
+        {
+            private readonly object _gate = new object();
+            private readonly List<UpdateProgress> _items = new List<UpdateProgress>();
+            public List<UpdateProgress> Items { get { lock (_gate) return new List<UpdateProgress>(_items); } }
+            public void Report(UpdateProgress value) { lock (_gate) _items.Add(value); }
         }
     }
 }

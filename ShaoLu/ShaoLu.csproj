@@ -20,7 +20,7 @@
     <ApplicationRevision>0</ApplicationRevision>
     <!-- 版本号三处一致：本行 ApplicationVersion + Properties\AssemblyInfo.cs 的
          AssemblyVersion / AssemblyFileVersion。tools\build-app.ps1 每次构建都会校验。 -->
-    <ApplicationVersion>0.8.1.2645</ApplicationVersion>
+    <ApplicationVersion>0.8.1.2646</ApplicationVersion>
     <UseApplicationTrust>false</UseApplicationTrust>
     <CreateDesktopShortcut>true</CreateDesktopShortcut>
     <PublishWizardCompleted>true</PublishWizardCompleted>
@@ -271,6 +271,9 @@
     <Compile Include="Views\WindowAsyncPopup.xaml.cs">
       <DependentUpon>WindowAsyncPopup.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\WindowUpdateProgress.xaml.cs">
+      <DependentUpon>WindowUpdateProgress.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\WindowDocumentViewer.xaml.cs">
       <DependentUpon>WindowDocumentViewer.xaml</DependentUpon>
     </Compile>
@@ -399,6 +402,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\WindowAsyncPopup.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\WindowUpdateProgress.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

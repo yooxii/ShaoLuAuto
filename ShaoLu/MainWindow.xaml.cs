@@ -987,6 +987,13 @@ namespace ShaoLu
         private async Task ShowUpdatePromptAsync(UpdateInfo info)
         {
             if (info == null) return;
+            PreparedUpdate pendingUpdate = UpdateService.TryReusePreparedUpdate(appSettings, info);
+            if (pendingUpdate != null)
+            {
+                await ShowPendingRestartPromptAsync(pendingUpdate, info);
+                return;
+            }
+
             string notes = string.IsNullOrWhiteSpace(info.Notes)
                 ? LanguageService.GetLocalizedString("Update_NoNotes", "（本版本未提供更新说明。）")
                 : info.Notes.Trim();
@@ -1032,6 +1039,36 @@ namespace ShaoLu
             }
         }
 
+        private async Task ShowPendingRestartPromptAsync(PreparedUpdate prepared, UpdateInfo info)
+        {
+            string message = string.Format(
+                LanguageService.GetLocalizedString(
+                    "Update_PendingReadyMessage",
+                    "新版本 {0} 已下载、校验并解压完成。\n\n重启应用即可完成更新，是否现在重启？"),
+                info.VersionText);
+            var buttons = new PopupButtons(new ObservableCollection<PopupButton>
+            {
+                new PopupButton { Value = "Restart", DisplayText = LanguageService.GetLocalizedString("Update_BtnRestart", "立即重启") },
+                new PopupButton { Value = "Later", DisplayText = LanguageService.GetLocalizedString("Update_BtnLater", "稍后提醒") },
+                new PopupButton { Value = "Cancel", DisplayText = LanguageService.GetLocalizedString("Update_BtnCancel", "取消") }
+            });
+            string choice = await WindowAsyncPopup.Show(
+                message,
+                LanguageService.GetLocalizedString("Update_RestartTitle", "更新已准备完成"),
+                buttons,
+                MessageBoxImage.Information).Task;
+
+            if (choice == "Restart")
+            {
+                await ApplyPreparedAndExitAsync(prepared, info);
+            }
+            else if (choice == "Later")
+            {
+                appSettings.Update.PostponeUntilUtc = DateTime.UtcNow.AddHours(24);
+                await SettingsService.SaveAsync(appSettings);
+            }
+        }
+
         private static string FormatPublishedAt(string value)
         {
             if (DateTimeOffset.TryParse(value, out DateTimeOffset parsed))
@@ -1056,19 +1093,17 @@ namespace ShaoLu
                 return;
             }
 
-            var preparingButtons = new PopupButtons(new ObservableCollection<PopupButton>());
-            var (preparingWindow, _) = WindowAsyncPopup.Show(
-                LanguageService.GetLocalizedString("Update_Preparing", "正在准备更新，请稍候…\n正在复制更新包并校验完整性。"),
-                UpdateTitle, preparingButtons, MessageBoxImage.Information);
-
             PreparedUpdate prepared;
+            var progressWindow = new WindowUpdateProgress { Owner = this };
+            progressWindow.Show();
+            var progress = new Progress<UpdateProgress>(p => progressWindow.ApplyProgress(p));
             try
             {
-                prepared = await UpdateService.PrepareUpdateAsync(info);
+                prepared = await UpdateService.PrepareUpdateAsync(info, progress);
             }
             catch (Exception ex)
             {
-                try { preparingWindow?.Close(); } catch { }
+                try { progressWindow.CompleteAndClose(); } catch { }
                 NLog.LogManager.GetCurrentClassLogger().Error(ex, "Prepare update failed");
                 await ShowUpdateMessageAsync(
                     string.Format(
@@ -1078,7 +1113,45 @@ namespace ShaoLu
                 return;
             }
 
-            try { preparingWindow?.Close(); } catch { }
+            progressWindow.ApplyProgress(new UpdateProgress { Stage = UpdateProgressStage.Done, BytesDone = 1, TotalBytes = 1 });
+            await Task.Delay(350);
+            progressWindow.CompleteAndClose();
+
+            bool restartNow = await PromptRestartAfterPreparationAsync(info);
+            if (restartNow)
+            {
+                await ApplyPreparedAndExitAsync(prepared, info);
+            }
+            else
+            {
+                UpdateService.RememberPendingUpdate(appSettings, prepared);
+                await SettingsService.SaveAsync(appSettings);
+                NLog.LogManager.GetCurrentClassLogger().Info("Update prepared; user chose to restart later: {0}", info.VersionText);
+            }
+        }
+
+        private async Task<bool> PromptRestartAfterPreparationAsync(UpdateInfo info)
+        {
+            string message = string.Format(
+                LanguageService.GetLocalizedString(
+                    "Update_RestartAfterPrepareMessage",
+                    "新版本 {0} 已下载、校验并解压完成。\n\n是否立即重启应用以完成更新？"),
+                info.VersionText);
+            var buttons = new PopupButtons(new ObservableCollection<PopupButton>
+            {
+                new PopupButton { Value = "Restart", DisplayText = LanguageService.GetLocalizedString("Update_BtnRestart", "立即重启") },
+                new PopupButton { Value = "Later", DisplayText = LanguageService.GetLocalizedString("Update_BtnRestartLater", "稍后重启") }
+            });
+            string choice = await WindowAsyncPopup.Show(
+                message,
+                LanguageService.GetLocalizedString("Update_PreparedTitle", "更新已准备完成"),
+                buttons,
+                MessageBoxImage.Information).Task;
+            return choice == "Restart";
+        }
+
+        private async Task ApplyPreparedAndExitAsync(PreparedUpdate prepared, UpdateInfo info)
+        {
             try
             {
                 UpdateService.StartApplyAndExit(prepared);

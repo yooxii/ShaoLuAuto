@@ -1,4 +1,5 @@
 using ShaoLu.Services;
+using System;
 using System.Text.Json.Serialization;
 using System.Windows.Input;
 
@@ -9,6 +10,23 @@ namespace ShaoLu.Models
         public AppSettingsModel App { get; set; } = new();
         public StepSettingsModel Step { get; set; } = new();
         public UserSettingsModel UserSettings { get; set; } = new();
+        public UpdateSettingsModel Update { get; set; } = new();
+    }
+
+    /// <summary>程序自动更新设置（检查共享目录的 update.json）</summary>
+    public class UpdateSettingsModel
+    {
+        /// <summary>启动后是否自动检查更新</summary>
+        public bool AutoCheckOnStartup { get; set; } = true;
+
+        /// <summary>更新清单路径；为空时使用程序内置的测试版共享目录</summary>
+        public string ManifestPath { get; set; } = string.Empty;
+
+        /// <summary>用户点击「跳过此版本」后不再自动提示的版本号</summary>
+        public string SkippedVersion { get; set; } = string.Empty;
+
+        /// <summary>用户点击「稍后提醒」后，在此时间（UTC）前不再自动提示</summary>
+        public DateTime? PostponeUntilUtc { get; set; }
     }
 
     public class UserSettingsModel

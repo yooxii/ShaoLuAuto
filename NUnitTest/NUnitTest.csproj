@@ -76,6 +76,7 @@
     <Compile Include="ImageStepCopyTests.cs" />
     <Compile Include="OcrExtensionTests.cs" />
     <Compile Include="OcrExtensionInstallTests.cs" />
+    <Compile Include="UpdateServiceTests.cs" />
     <Compile Include="StepsOrderMoveTests.cs" />
     <Compile Include="ExecutionLogDisplayTests.cs" />
     <Compile Include="UserInputStepTests.cs" />

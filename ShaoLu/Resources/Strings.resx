@@ -2819,4 +2819,58 @@ OCR features will be unavailable afterwards and the program will restart. Delete
   <data name="FlowSnapAnchors" xml:space="preserve">
     <value>Snap anchors</value>
   </data>
+  <data name="Menu_CheckUpdate" xml:space="preserve">
+    <value>Check for Updates</value>
+  </data>
+  <data name="Menu_AutoCheckUpdate" xml:space="preserve">
+    <value>Automatically check for updates at startup</value>
+  </data>
+  <data name="Update_CheckTitle" xml:space="preserve">
+    <value>Check for Updates</value>
+  </data>
+  <data name="Update_UpToDate" xml:space="preserve">
+    <value>You are already using the latest version ({0}).</value>
+  </data>
+  <data name="Update_CheckFailed" xml:space="preserve">
+    <value>Failed to check for updates: {0}</value>
+  </data>
+  <data name="Update_AvailableTitle" xml:space="preserve">
+    <value>Update Available</value>
+  </data>
+  <data name="Update_AvailableMessage" xml:space="preserve">
+    <value>Current version: {0}
+Latest version: {1}
+Published: {2}
+
+Release notes:
+{3}</value>
+  </data>
+  <data name="Update_NoNotes" xml:space="preserve">
+    <value>(No release notes were provided for this version.)</value>
+  </data>
+  <data name="Update_BtnInstall" xml:space="preserve">
+    <value>Update Now</value>
+  </data>
+  <data name="Update_BtnLater" xml:space="preserve">
+    <value>Remind Me Later</value>
+  </data>
+  <data name="Update_BtnSkip" xml:space="preserve">
+    <value>Skip This Version</value>
+  </data>
+  <data name="Update_BtnCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Update_Preparing" xml:space="preserve">
+    <value>Preparing update, please wait…
+Copying the update package and verifying its integrity.</value>
+  </data>
+  <data name="Update_PrepareFailed" xml:space="preserve">
+    <value>Failed to prepare update: {0}</value>
+  </data>
+  <data name="Update_RunningBlocked" xml:space="preserve">
+    <value>Automation is running. Stop it before updating.</value>
+  </data>
+  <data name="Update_DirtyBlocked" xml:space="preserve">
+    <value>The current project has unsaved changes. Save it before updating.</value>
+  </data>
 </root>

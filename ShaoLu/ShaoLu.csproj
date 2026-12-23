@@ -20,7 +20,7 @@
     <ApplicationRevision>0</ApplicationRevision>
     <!-- 版本号三处一致：本行 ApplicationVersion + Properties\AssemblyInfo.cs 的
          AssemblyVersion / AssemblyFileVersion。tools\build-app.ps1 每次构建都会校验。 -->
-    <ApplicationVersion>0.8.1.2644</ApplicationVersion>
+    <ApplicationVersion>0.8.1.2645</ApplicationVersion>
     <UseApplicationTrust>false</UseApplicationTrust>
     <CreateDesktopShortcut>true</CreateDesktopShortcut>
     <PublishWizardCompleted>true</PublishWizardCompleted>
@@ -201,6 +201,7 @@
     <Compile Include="Services\Ocr\OcrExtensionHost.cs" />
     <Compile Include="Services\Ocr\OcrExtensionInstaller.cs" />
     <Compile Include="Services\SettingsService.cs" />
+    <Compile Include="Services\UpdateService.cs" />
     <Compile Include="Services\IUserService.cs" />
     <Compile Include="Services\UserService.cs" />
     <Compile Include="Services\Services.cs" />

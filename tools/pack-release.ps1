@@ -199,7 +199,8 @@ foreach ($dll in $bridgeDlls) {
 Write-Host "==> AcbelBridge: 复制到 $packageDir"
 
 if ($Zip) {
-    Compress-Archive -Path (Join-Path $packageDir '*') -DestinationPath $zipPath -Force
+    # 包内顶层目录与 zip 同名（解压后得到 AutoShaoLu_<版本>\ShaoLu.exe）
+    Compress-Archive -Path $packageDir -DestinationPath $zipPath -Force
 }
 
 Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue

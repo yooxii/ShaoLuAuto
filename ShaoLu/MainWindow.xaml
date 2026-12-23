@@ -155,6 +155,9 @@
                 <Separator/>
                 <MenuItem x:Name="LogMenu" Header="{lex:Loc LogMenu}" Click="ExecutionLog_Click"/>
                 <Separator/>
+                <MenuItem x:Name="CheckUpdate" Header="{lex:Loc Menu_CheckUpdate}" Click="CheckUpdate_Click"/>
+                <MenuItem x:Name="AutoCheckUpdate" Header="{lex:Loc Menu_AutoCheckUpdate}" IsCheckable="True" Click="AutoCheckUpdate_Click"/>
+                <Separator/>
                 <MenuItem x:Name="About" Header="{lex:Loc}" Click="About_Click"/>
             </MenuItem>
             <MenuItem x:Name="Quit" Header="{lex:Loc}" Click="Quit_Click"/>

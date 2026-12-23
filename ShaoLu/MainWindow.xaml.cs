@@ -40,6 +40,8 @@ namespace ShaoLu
         private bool _isDirty;
         /// <summary>关闭确认已经处理过，避免 Close() 递归再次弹窗</summary>
         private bool _closeConfirmed;
+        /// <summary>是否正在检查/准备更新，避免重复弹窗</summary>
+        private bool _updateChecking;
 
         #region 文件操作快捷键命令（仅主窗口内有效）
 
@@ -120,6 +122,8 @@ namespace ShaoLu
             // 扩展菜单里的状态行（OCR 扩展是否已加载）
             OcrExtensionHost.StatusChanged += OcrExtensionHost_StatusChanged;
             RefreshExtensionMenu();
+            if (AutoCheckUpdate != null)
+                AutoCheckUpdate.IsChecked = appSettings.Update.AutoCheckOnStartup;
 
         }
 
@@ -254,6 +258,8 @@ namespace ShaoLu
 
             BuildExamplesMenu();
             BuildRecentFilesMenu();
+            if (appSettings.Update.AutoCheckOnStartup)
+                _ = AutoCheckUpdatesOnStartupAsync();
 
             // 扫码窗口预热：空闲时先把窗口与句柄建好，第一次扫码就不用现场解析 XAML / 建窗口
             Dispatcher.BeginInvoke(new Action(() =>
@@ -890,6 +896,204 @@ namespace ShaoLu
         {
             WindowExecutionLog window = new();
             window.Show();
+        }
+
+        private async Task AutoCheckUpdatesOnStartupAsync()
+        {
+            try
+            {
+                await Task.Delay(2000);
+                if (!IsLoaded || !appSettings.Update.AutoCheckOnStartup) return;
+                await CheckForUpdatesAsync(manual: false);
+            }
+            catch (Exception ex)
+            {
+                NLog.LogManager.GetCurrentClassLogger().Warn(ex, "Auto update check failed");
+            }
+        }
+
+        private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+        {
+            await CheckForUpdatesAsync(manual: true);
+        }
+
+        private async void AutoCheckUpdate_Click(object sender, RoutedEventArgs e)
+        {
+            appSettings.Update.AutoCheckOnStartup = AutoCheckUpdate.IsChecked;
+            await SettingsService.SaveAsync(appSettings);
+        }
+
+        private async Task CheckForUpdatesAsync(bool manual)
+        {
+            if (_updateChecking) return;
+            _updateChecking = true;
+            try
+            {
+                if (CheckUpdate != null) CheckUpdate.IsEnabled = false;
+                UpdateCheckResult result = await UpdateService.CheckForUpdateAsync(appSettings, manual);
+                NLog.LogManager.GetCurrentClassLogger().Info(
+                    "Update check: manual={0}, status={1}, current={2}, latest={3}, error={4}",
+                    manual, result.Status, UpdateService.FormatVersion(result.CurrentVersion),
+                    result.LatestVersion, result.Error);
+
+                if (result.Status == UpdateCheckStatus.UpdateAvailable)
+                {
+                    await ShowUpdatePromptAsync(result.Info);
+                }
+                else if (manual && result.Status == UpdateCheckStatus.UpToDate)
+                {
+                    await ShowUpdateMessageAsync(
+                        string.Format(
+                            LanguageService.GetLocalizedString("Update_UpToDate", "当前已是最新版本（{0}）。"),
+                            UpdateService.FormatVersion(result.CurrentVersion)),
+                        UpdateTitle, MessageBoxImage.Information);
+                }
+                else if (manual && result.Status == UpdateCheckStatus.Error)
+                {
+                    await ShowUpdateMessageAsync(
+                        string.Format(
+                            LanguageService.GetLocalizedString("Update_CheckFailed", "检查更新失败：{0}"),
+                            result.Error),
+                        UpdateTitle, MessageBoxImage.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                NLog.LogManager.GetCurrentClassLogger().Error(ex, "Update check failed");
+                if (manual)
+                {
+                    await ShowUpdateMessageAsync(
+                        string.Format(
+                            LanguageService.GetLocalizedString("Update_CheckFailed", "检查更新失败：{0}"),
+                            ex.Message),
+                        UpdateTitle, MessageBoxImage.Warning);
+                }
+            }
+            finally
+            {
+                _updateChecking = false;
+                if (CheckUpdate != null) CheckUpdate.IsEnabled = true;
+            }
+        }
+
+        private static string UpdateTitle =>
+            LanguageService.GetLocalizedString("Update_CheckTitle", "检查更新");
+
+        private static async Task ShowUpdateMessageAsync(string message, string title, MessageBoxImage icon)
+        {
+            await WindowAsyncPopup.Show(message, title, PopupButtons.OK, icon).Task;
+        }
+
+        private async Task ShowUpdatePromptAsync(UpdateInfo info)
+        {
+            if (info == null) return;
+            string notes = string.IsNullOrWhiteSpace(info.Notes)
+                ? LanguageService.GetLocalizedString("Update_NoNotes", "（本版本未提供更新说明。）")
+                : info.Notes.Trim();
+            string published = FormatPublishedAt(info.PublishedAt);
+            string message = string.Format(
+                LanguageService.GetLocalizedString(
+                    "Update_AvailableMessage",
+                    "当前版本：{0}\n最新版本：{1}\n发布时间：{2}\n\n更新说明：\n{3}"),
+                UpdateService.FormatVersion(UpdateService.GetCurrentVersion()),
+                info.VersionText,
+                string.IsNullOrEmpty(published) ? info.PublishedAt : published,
+                notes);
+
+            var buttons = new PopupButtons(new ObservableCollection<PopupButton>
+            {
+                new PopupButton { Value = "Install", DisplayText = LanguageService.GetLocalizedString("Update_BtnInstall", "立即更新") },
+                new PopupButton { Value = "Later", DisplayText = LanguageService.GetLocalizedString("Update_BtnLater", "稍后提醒") },
+                new PopupButton { Value = "Skip", DisplayText = LanguageService.GetLocalizedString("Update_BtnSkip", "跳过此版本") },
+                new PopupButton { Value = "Cancel", DisplayText = LanguageService.GetLocalizedString("Update_BtnCancel", "取消") }
+            });
+
+            string choice = await WindowAsyncPopup.Show(
+                message,
+                LanguageService.GetLocalizedString("Update_AvailableTitle", "发现新版本"),
+                buttons,
+                MessageBoxImage.Information).Task;
+
+            if (choice == "Install")
+            {
+                await InstallUpdateAsync(info);
+            }
+            else if (choice == "Later")
+            {
+                appSettings.Update.PostponeUntilUtc = DateTime.UtcNow.AddHours(24);
+                await SettingsService.SaveAsync(appSettings);
+                NLog.LogManager.GetCurrentClassLogger().Info("Update postponed until {0:o}", appSettings.Update.PostponeUntilUtc);
+            }
+            else if (choice == "Skip")
+            {
+                appSettings.Update.SkippedVersion = info.VersionText;
+                await SettingsService.SaveAsync(appSettings);
+                NLog.LogManager.GetCurrentClassLogger().Info("Update skipped: {0}", info.VersionText);
+            }
+        }
+
+        private static string FormatPublishedAt(string value)
+        {
+            if (DateTimeOffset.TryParse(value, out DateTimeOffset parsed))
+                return parsed.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+            return value ?? string.Empty;
+        }
+
+        private async Task InstallUpdateAsync(UpdateInfo info)
+        {
+            if (stepsViewModel.IsRunning)
+            {
+                await ShowUpdateMessageAsync(
+                    LanguageService.GetLocalizedString("Update_RunningBlocked", "正在运行自动化，请先停止后再更新。"),
+                    UpdateTitle, MessageBoxImage.Warning);
+                return;
+            }
+            if (_isDirty)
+            {
+                await ShowUpdateMessageAsync(
+                    LanguageService.GetLocalizedString("Update_DirtyBlocked", "当前工程有未保存的修改，请先保存工程后再更新。"),
+                    UpdateTitle, MessageBoxImage.Warning);
+                return;
+            }
+
+            var preparingButtons = new PopupButtons(new ObservableCollection<PopupButton>());
+            var (preparingWindow, _) = WindowAsyncPopup.Show(
+                LanguageService.GetLocalizedString("Update_Preparing", "正在准备更新，请稍候…\n正在复制更新包并校验完整性。"),
+                UpdateTitle, preparingButtons, MessageBoxImage.Information);
+
+            PreparedUpdate prepared;
+            try
+            {
+                prepared = await UpdateService.PrepareUpdateAsync(info);
+            }
+            catch (Exception ex)
+            {
+                try { preparingWindow?.Close(); } catch { }
+                NLog.LogManager.GetCurrentClassLogger().Error(ex, "Prepare update failed");
+                await ShowUpdateMessageAsync(
+                    string.Format(
+                        LanguageService.GetLocalizedString("Update_PrepareFailed", "准备更新失败：{0}"),
+                        ex.Message),
+                    UpdateTitle, MessageBoxImage.Error);
+                return;
+            }
+
+            try { preparingWindow?.Close(); } catch { }
+            try
+            {
+                UpdateService.StartApplyAndExit(prepared);
+                NLog.LogManager.GetCurrentClassLogger().Info("Update prepared and restarting for {0}", info.VersionText);
+                Application.Current?.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                NLog.LogManager.GetCurrentClassLogger().Error(ex, "Start update failed");
+                await ShowUpdateMessageAsync(
+                    string.Format(
+                        LanguageService.GetLocalizedString("Update_PrepareFailed", "准备更新失败：{0}"),
+                        ex.Message),
+                    UpdateTitle, MessageBoxImage.Error);
+            }
         }
 
         #region 调试菜单

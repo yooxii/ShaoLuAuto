@@ -403,6 +403,9 @@ namespace ShaoLu.Viewmodels.AutomationStep
 
         public abstract AutomationStepBase Clone();
 
+        /// <summary>OCR 扩展可用性变化时通知界面刷新（默认无动作，OCR 相关步骤重写）。</summary>
+        public virtual void OnOcrAvailabilityChanged() { }
+
         public abstract Task<bool> RunAsync(CancellationToken cancellationToken = default);
         public bool Run()
         {

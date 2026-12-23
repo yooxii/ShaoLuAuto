@@ -61,19 +61,30 @@ namespace AcbelBridge
     {
         private const string DefaultDllName = "Acbel_Chroma_Test.dll";
 
-        // ---- 只声明当前需要的两个导出；stdcall + ANSI + 精确名称 ----
-        [DllImport(DefaultDllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_DATABASE_OPEN();
-
-        [DllImport(DefaultDllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_INSERT_DATA(string database, string uploadData, string programFile);
-
-        // 扫码流程：基础资料校验（db, 工单号, 站别/工号合并, 线别）与条码检查（条码, 站别/工号, 站别/工号）
-        [DllImport(DefaultDllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_SET_BASIC_INFO(string database, string workOrder, string stationEmp, string line);
-
-        [DllImport(DefaultDllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr CHKBAR_CODE(string stationEmp, string barcode, string stationEmp2);
+        // 两套系统同名 DLL 的导出在运行期按系统显式 LoadLibrary / GetProcAddress 调用：
+        // 不能依赖 DllImport("Acbel_Chroma_Test.dll")，否则程序目录里的同名文件可能被误加载。
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+        private delegate IntPtr Export0();
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+        private delegate IntPtr Export1(IntPtr a1);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+        private delegate IntPtr Export2(IntPtr a1, IntPtr a2);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+        private delegate IntPtr Export3(IntPtr a1, IntPtr a2, IntPtr a3);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+        private delegate IntPtr Export4(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+        private delegate IntPtr Export5(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+        private delegate IntPtr Export6(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5, IntPtr a6);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+        private delegate IntPtr Export7(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5, IntPtr a6, IntPtr a7);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+        private delegate IntPtr Export8(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5, IntPtr a6, IntPtr a7, IntPtr a8);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+        private delegate IntPtr Export9(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5, IntPtr a6, IntPtr a7, IntPtr a8, IntPtr a9);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+        private delegate IntPtr Export10(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5, IntPtr a6, IntPtr a7, IntPtr a8, IntPtr a9, IntPtr a10);
 
         [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Ansi)]
         private static extern IntPtr LoadLibraryA(string path);
@@ -81,10 +92,12 @@ namespace AcbelBridge
         [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Ansi)]
         private static extern IntPtr GetProcAddress(IntPtr module, string name);
 
-        [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Ansi)]
-        private static extern bool SetDllDirectoryA(string path);
-
         private static string _dllPath;
+        private static AcbelSystem _system = AcbelSystem.Legacy;
+        private static string _dllOverride;
+        private static IntPtr _dllHandle;
+        private static readonly object _exportGate = new object();
+        private static readonly Dictionary<string, Delegate> _exportCache = new Dictionary<string, Delegate>(StringComparer.OrdinalIgnoreCase);
         private static int _callTimeoutMs = 60000;
         private static bool _validate = true;
         private static bool _allowExtraFields;
@@ -100,6 +113,7 @@ namespace AcbelBridge
         /// <summary>--console：进入控制台命令集（手工控制全部 23 个导出）。</summary>
         internal static bool AllowWrite { get { return _allowWrite; } }
         internal static string DllPath { get { return _dllPath; } }
+        internal static AcbelSystem SelectedSystem { get { return _system; } }
         internal static int CallTimeoutMs { get { return _callTimeoutMs; } }
 
         /// <summary>当前库名（open 成功后的返回值），控制台里可用 @db 引用。</summary>
@@ -220,15 +234,16 @@ namespace AcbelBridge
         // ------------------------------------------------------------------ 参数
         private static bool ParseArgs(string[] args)
         {
-            _dllPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, DefaultDllName);
+            _dllPath = null;
             for (int i = 0; i < args.Length; i++)
             {
                 switch (args[i])
                 {
                     case "--help":
                     case "-h":
-                        Console.Error.WriteLine("AcbelBridge [--console|--protocol] [--allow-write] [--dll <path>] [--call-timeout <seconds>] [--no-validate] [--allow-extra-fields] [--no-prepare-env] [--fac-code <code>] [--log|--no-log] [--version]");
+                        Console.Error.WriteLine("AcbelBridge [--console|--protocol] [--system legacy|mas] [--allow-write] [--dll <path>] [--call-timeout <seconds>] [--no-validate] [--allow-extra-fields] [--no-prepare-env] [--fac-code <code>] [--log|--no-log] [--version]");
                         Console.Error.WriteLine("  双击运行（或加 --console）＝控制台命令集；被主程序用管道拉起时自动走行协议。");
+                        Console.Error.WriteLine("  --system         目标系统：legacy=旧系统（默认），mas=新系统（MAS/MES）");
                         Console.Error.WriteLine("  --protocol      强制走行协议（stdin 管道 + Base64）");
                         Console.Error.WriteLine("  --allow-write   允许执行会写 MES 生产库的命令（控制台默认拒绝）");
                         return false;
@@ -252,7 +267,15 @@ namespace AcbelBridge
                         break;
                     case "--dll":
                         if (i + 1 >= args.Length) { Console.Error.WriteLine("--dll 缺少参数"); return false; }
-                        _dllPath = Path.GetFullPath(args[++i]);
+                        _dllOverride = Path.GetFullPath(args[++i]);
+                        break;
+                    case "--system":
+                        if (i + 1 >= args.Length) { Console.Error.WriteLine("--system 缺少参数（legacy|mas）"); return false; }
+                        if (!AcbelSystemRules.TryParseKey(args[++i], out _system))
+                        {
+                            Console.Error.WriteLine("--system 只能是 legacy 或 mas");
+                            return false;
+                        }
                         break;
                     case "--call-timeout":
                         if (i + 1 >= args.Length) { Console.Error.WriteLine("--call-timeout 缺少参数"); return false; }
@@ -284,10 +307,24 @@ namespace AcbelBridge
                         return false;
                 }
             }
-            // 让 DllImport 的 "Acbel_Chroma_Test.dll" 从指定目录加载
-            string dir = Path.GetDirectoryName(_dllPath);
-            if (!string.IsNullOrEmpty(dir)) SetDllDirectoryA(dir);
+            _dllPath = ResolveDllPath(_system, _dllOverride);
             return true;
+        }
+
+        /// <summary>按系统定位 DLL：每个系统放在独立子目录，避免同名 DLL 混淆；旧系统兼容根目录旧布局。</summary>
+        internal static string ResolveDllPath(AcbelSystem system, string explicitPath = null)
+        {
+            if (!string.IsNullOrWhiteSpace(explicitPath)) return Path.GetFullPath(explicitPath);
+
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string folder = system == AcbelSystem.Mas ? "Mas" : "Legacy";
+            string path = Path.Combine(baseDir, "Acbel", folder, DefaultDllName);
+            if (system == AcbelSystem.Legacy && !File.Exists(path))
+            {
+                string legacyRoot = Path.Combine(baseDir, DefaultDllName);
+                if (File.Exists(legacyRoot)) return legacyRoot;
+            }
+            return path;
         }
 
         // ------------------------------------------------------------------ 运行环境
@@ -308,7 +345,7 @@ namespace AcbelBridge
                     Console.Error.WriteLine("[AcbelBridge] 已创建目录 " + dir);
                 }
 
-                if (!File.Exists(FacCodePath))
+                if (_system == AcbelSystem.Legacy && !File.Exists(FacCodePath))
                 {
                     // 必须写成无 BOM 的纯文本：DLL 取第一行第一个字符当厂区代码。
                     File.WriteAllText(FacCodePath, _facCode, new UTF8Encoding(false));
@@ -327,7 +364,8 @@ namespace AcbelBridge
         {
             if (_envError == null) return;
             throw new InvalidOperationException(
-                "DLL 依赖的 D 盘运行环境准备失败（D:\\AMZ_LOG、D:\\TEST_DATA1、D:\\CHROMA\\FAC_CODE.txt）："
+                "DLL 依赖的 D 盘运行环境准备失败（D:\\AMZ_LOG、D:\\TEST_DATA1"
+                + (_system == AcbelSystem.Legacy ? "、D:\\CHROMA\\FAC_CODE.txt" : string.Empty) + "）："
                 + _envError + "。已拒绝调用 DLL。");
         }
 
@@ -338,6 +376,7 @@ namespace AcbelBridge
             var sb = new StringBuilder();
             bool x86 = !Environment.Is64BitProcess;
             sb.AppendLine("bitness=" + (x86 ? "x86" : "x64"));
+            sb.AppendLine("system=" + AcbelSystemRules.ToKey(_system));
             sb.AppendLine("dll=" + _dllPath);
             sb.AppendLine("dllExists=" + File.Exists(_dllPath).ToString().ToLowerInvariant());
             sb.AppendLine("callTimeoutSeconds=" + (_callTimeoutMs / 1000));
@@ -346,8 +385,11 @@ namespace AcbelBridge
             sb.AppendLine("prepareEnvironment=" + _prepareEnv.ToString().ToLowerInvariant());
             sb.AppendLine("env.amzLog=" + Directory.Exists(@"D:\AMZ_LOG").ToString().ToLowerInvariant());
             sb.AppendLine("env.testData1=" + Directory.Exists(@"D:\TEST_DATA1").ToString().ToLowerInvariant());
-            sb.AppendLine("env.facCodeFile=" + File.Exists(FacCodePath).ToString().ToLowerInvariant());
-            sb.AppendLine("env.facCode=" + _facCode);
+            if (_system == AcbelSystem.Legacy)
+            {
+                sb.AppendLine("env.facCodeFile=" + File.Exists(FacCodePath).ToString().ToLowerInvariant());
+                sb.AppendLine("env.facCode=" + _facCode);
+            }
             if (_envError != null) sb.AppendLine("env.error=" + _envError);
             sb.AppendLine("insertFieldCount=" + AcbelInsertDataSpec.FieldCount);
             sb.AppendLine("insertRequiredFields=" + string.Join("/", System.Linq.Enumerable.Select(AcbelInsertDataSpec.RequiredFields, f => f.Name)));
@@ -359,7 +401,7 @@ namespace AcbelBridge
                 int err = Marshal.GetLastWin32Error();
                 sb.AppendLine("loadLibrary=" + (h != IntPtr.Zero ? "ok" : "failed"));
                 if (h == IntPtr.Zero) sb.AppendLine("loadLibraryError=" + err);
-                foreach (string name in new[] { "ACBEL_DATABASE_OPEN", "ACBEL_INSERT_DATA" })
+                foreach (string name in new[] { "ACBEL_DATABASE_OPEN", "ACBEL_SET_BASIC_INFO", "CHKBAR_CODE", "ACBEL_INSERT_DATA" })
                 {
                     IntPtr p = h == IntPtr.Zero ? IntPtr.Zero : GetProcAddress(h, name);
                     sb.AppendLine("export." + name + "=" + (p != IntPtr.Zero).ToString().ToLowerInvariant());
@@ -378,9 +420,9 @@ namespace AcbelBridge
         {
             EnsureEnvironmentReady();
             LogNetworkCheck("open");
-            string result = RunGuarded(ACBEL_DATABASE_OPEN);
-            // 成功时返回库名（厂商文档：正确返回 database）；失败是 "0}…" / "2}…"
-            if (!string.IsNullOrEmpty(result) && result[0] != '0' && result[0] != '2')
+            string result = RunGuarded(() => InvokeExport("ACBEL_DATABASE_OPEN", new IntPtr[0]));
+            // 旧系统成功返回库名 database；新系统返回存储过程 P_RESULT 原文
+            if (AcbelSystemRules.IsOk(_system, result))
                 _database = result;
             else
                 _database = null;
@@ -439,7 +481,7 @@ namespace AcbelBridge
             }
 
             string db = _database;
-            return RunGuarded(() => ACBEL_INSERT_DATA(db, uploadData, programFile ?? string.Empty));
+            return RunGuardedString(() => InvokeExportString("ACBEL_INSERT_DATA", db, uploadData, programFile ?? string.Empty));
         }
 
         /// <summary>基础资料校验（扫码后写入工单/站别工号/线别）。</summary>
@@ -449,7 +491,7 @@ namespace AcbelBridge
             if (string.IsNullOrEmpty(_database))
                 throw new InvalidOperationException("尚未成功执行 open：ACBEL_SET_BASIC_INFO 的第 1 个参数必须是 ACBEL_DATABASE_OPEN 返回的库名。已拒绝调用。");
             LogNetworkCheck("set_basic_info");
-            return RunGuarded(() => ACBEL_SET_BASIC_INFO(_database, workOrder ?? string.Empty, stationEmp ?? string.Empty, line ?? string.Empty));
+            return RunGuardedString(() => InvokeExportString("ACBEL_SET_BASIC_INFO", _database, workOrder ?? string.Empty, stationEmp ?? string.Empty, line ?? string.Empty));
         }
 
         /// <summary>条码检查（扫码得到的条码）。</summary>
@@ -461,8 +503,127 @@ namespace AcbelBridge
             if (string.IsNullOrWhiteSpace(barcode))
                 throw new InvalidOperationException("条码为空，已拒绝调用。");
             LogNetworkCheck("chkbar_code");
-            // 参数顺序按厂商：先「站别+工号」，再「条码」
-            return RunGuarded(() => CHKBAR_CODE(stationEmp ?? string.Empty, barcode, stationEmp ?? string.Empty));
+            // 厂商签名：CHKBAR_CODE(db, 站别+工号, 条码)；旧桥接曾把三个参数传错位，这里统一按真实签名调用
+            return RunGuardedString(() => InvokeExportString("CHKBAR_CODE", _database, stationEmp ?? string.Empty, barcode));
+        }
+
+        /// <summary>调用导出：参数是已分配的 ANSI 缓冲指针，返回 DLL 的 PChar 指针。</summary>
+        internal static IntPtr InvokeExport(string exportName, IntPtr[] args)
+        {
+            Delegate fn = GetExportDelegate(exportName, args == null ? 0 : args.Length);
+            try
+            {
+                switch (args == null ? 0 : args.Length)
+                {
+                    case 0: return ((Export0)fn)();
+                    case 1: return ((Export1)fn)(args[0]);
+                    case 2: return ((Export2)fn)(args[0], args[1]);
+                    case 3: return ((Export3)fn)(args[0], args[1], args[2]);
+                    case 4: return ((Export4)fn)(args[0], args[1], args[2], args[3]);
+                    case 5: return ((Export5)fn)(args[0], args[1], args[2], args[3], args[4]);
+                    case 6: return ((Export6)fn)(args[0], args[1], args[2], args[3], args[4], args[5]);
+                    case 7: return ((Export7)fn)(args[0], args[1], args[2], args[3], args[4], args[5], args[6]);
+                    case 8: return ((Export8)fn)(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
+                    case 9: return ((Export9)fn)(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8]);
+                    case 10: return ((Export10)fn)(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9]);
+                    default: throw new NotSupportedException("导出参数个数不支持：" + args.Length);
+                }
+            }
+            catch (Exception ex) when (!(ex is EntryPointNotFoundException) && !(ex is DllNotFoundException))
+            {
+                // 保持厂商包装层原有的异常分类由调用方处理；这里只补充日志上下文
+                Console.Error.WriteLine("[AcbelBridge] 调用导出失败 " + exportName + "：" + ex.Message);
+                throw;
+            }
+        }
+
+        /// <summary>把托管字符串按 ANSI 写入临时缓冲后调用导出，结果按 ANSI 转回字符串。</summary>
+        internal static string InvokeExportString(string exportName, params string[] args)
+        {
+            int n = args == null ? 0 : args.Length;
+            IntPtr[] buffers = new IntPtr[n];
+            try
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    byte[] bytes = Encoding.Default.GetBytes(args[i] ?? string.Empty);
+                    buffers[i] = Marshal.AllocHGlobal(bytes.Length + 1);
+                    Marshal.Copy(bytes, 0, buffers[i], bytes.Length);
+                    Marshal.WriteByte(buffers[i], bytes.Length, 0);
+                }
+                IntPtr ret = InvokeExport(exportName, buffers);
+                return ret == IntPtr.Zero ? string.Empty : (Marshal.PtrToStringAnsi(ret) ?? string.Empty);
+            }
+            finally
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    if (buffers[i] != IntPtr.Zero) Marshal.FreeHGlobal(buffers[i]);
+                }
+            }
+        }
+
+        private static Delegate GetExportDelegate(string exportName, int argCount)
+        {
+            string key = exportName + "#" + argCount;
+            lock (_exportGate)
+            {
+                Delegate cached;
+                if (_exportCache.TryGetValue(key, out cached)) return cached;
+
+                EnsureDllLoaded();
+                IntPtr proc = GetProcAddress(_dllHandle, exportName);
+                if (proc == IntPtr.Zero)
+                    throw new EntryPointNotFoundException("DLL 缺少导出：" + exportName + "（" + _dllPath + "）");
+
+                Type delegateType;
+                switch (argCount)
+                {
+                    case 0: delegateType = typeof(Export0); break;
+                    case 1: delegateType = typeof(Export1); break;
+                    case 2: delegateType = typeof(Export2); break;
+                    case 3: delegateType = typeof(Export3); break;
+                    case 4: delegateType = typeof(Export4); break;
+                    case 5: delegateType = typeof(Export5); break;
+                    case 6: delegateType = typeof(Export6); break;
+                    case 7: delegateType = typeof(Export7); break;
+                    case 8: delegateType = typeof(Export8); break;
+                    case 9: delegateType = typeof(Export9); break;
+                    case 10: delegateType = typeof(Export10); break;
+                    default: throw new NotSupportedException("导出参数个数不支持：" + argCount);
+                }
+                Delegate fn = Marshal.GetDelegateForFunctionPointer(proc, delegateType);
+                _exportCache[key] = fn;
+                return fn;
+            }
+        }
+
+        private static void EnsureDllLoaded()
+        {
+            if (_dllHandle != IntPtr.Zero) return;
+            if (string.IsNullOrEmpty(_dllPath) || !File.Exists(_dllPath))
+                throw new FileNotFoundException("找不到 DLL：" + _dllPath, _dllPath);
+            IntPtr h = LoadLibraryA(_dllPath);
+            if (h == IntPtr.Zero)
+            {
+                int err = Marshal.GetLastWin32Error();
+                throw new InvalidOperationException("加载 DLL 失败（Win32=" + err + "）：" + _dllPath);
+            }
+            _dllHandle = h;
+        }
+
+        /// <summary>当前所选 DLL 是否导出该函数（只查询，不调用）。</summary>
+        internal static bool IsExportAvailable(string exportName)
+        {
+            try
+            {
+                lock (_exportGate) EnsureDllLoaded();
+                return GetProcAddress(_dllHandle, exportName) != IntPtr.Zero;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>把 ANSI 字符串指针转成 string。</summary>
@@ -475,6 +636,27 @@ namespace AcbelBridge
         private static string RunGuarded(Func<IntPtr> call)
         {
             return PtrToString(RunGuardedPtr(call));
+        }
+
+        /// <summary>带超时地执行一次返回托管字符串的调用（参数缓冲与结果转换都在调用线程内完成）。</summary>
+        private static string RunGuardedString(Func<string> call)
+        {
+            string result = null;
+            Exception error = null;
+            var done = new ManualResetEventSlim(false);
+            var t = new Thread(() =>
+            {
+                try { result = call(); }
+                catch (Exception ex) { error = ex; }
+                finally { done.Set(); }
+            });
+            t.IsBackground = true;
+            t.Name = "AcbelCall";
+            t.Start();
+            if (!done.Wait(_callTimeoutMs))
+                throw new TimeoutException("调用超过 " + (_callTimeoutMs / 1000) + " 秒未返回（数据库不可达或 DLL 弹出对话框）；桥接进程仍可用，但该调用线程已放弃。");
+            if (error != null) throw error;
+            return result;
         }
 
         /// <summary>带超时地执行一次 DLL 调用，返回原始指针（控制台命令需要读回输出参数）。</summary>

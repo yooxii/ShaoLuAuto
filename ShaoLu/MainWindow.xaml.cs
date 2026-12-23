@@ -118,8 +118,22 @@ namespace ShaoLu
             InputBindings.Add(new KeyBinding(stepsViewModel.StepOnceCommand, Key.F8, ModifierKeys.None));
 
             // 扩展菜单里的状态行（OCR 扩展是否已加载）
+            OcrExtensionHost.StatusChanged += OcrExtensionHost_StatusChanged;
             RefreshExtensionMenu();
 
+        }
+
+        private void OcrExtensionHost_StatusChanged()
+        {
+            try
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    RefreshExtensionMenu();
+                    try { stepsViewModel?.SelectedStep?.OnOcrAvailabilityChanged(); } catch { }
+                }));
+            }
+            catch { /* 窗口已关闭 */ }
         }
 
         #region 未保存修改跟踪 / 文件操作防护
@@ -908,9 +922,15 @@ namespace ShaoLu
                     LanguageService.GetLocalizedString("Ext_StatusLoaded", "OCR 扩展：已加载（{0}）"),
                     OCRService.EngineDescription);
             }
+            else if (OcrExtensionHost.State == OcrExtensionState.Initializing)
+            {
+                ExtStatus.Header = LanguageService.GetLocalizedString("Ext_StatusInitializing", "OCR 扩展：正在加载…");
+            }
             else
             {
                 ExtStatus.Header = LanguageService.GetLocalizedString("Ext_StatusMissing", "OCR 扩展：未安装，OCR 功能已禁用");
+                if (OcrExtensionHost.State == OcrExtensionState.Failed && !string.IsNullOrEmpty(OCRService.UnavailableReason))
+                    ExtStatus.Header = LanguageService.GetLocalizedString("Ext_StatusFailed", "OCR 扩展：不可用（{0}）", OCRService.UnavailableReason);
             }
 
             // 没装扩展时「移除」没有意义

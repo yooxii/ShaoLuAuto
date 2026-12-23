@@ -354,7 +354,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
         /// 收集某「用户输入」步骤可选字段名：设计期 Fields 与运行时已写入的字段名合并去重，
         /// 这样运行前后都能从菜单里选到字段。
         /// </summary>
-        private static List<string> CollectUserInputFieldNames(UserInputStep step)
+        internal static List<string> CollectUserInputFieldNames(UserInputStep step)
         {
             var names = new List<string>();
             try
@@ -493,6 +493,22 @@ namespace ShaoLu.Viewmodels.AutomationStep
         public override string ToString() => Header ?? string.Empty;
     }
 
+    /// <summary>上传系统固定选项（界面下拉框用）。</summary>
+    public sealed class AcbelSystemOption
+    {
+        public AcbelSystem Value { get; set; }
+        public string Display { get; set; }
+        public override string ToString() => Display ?? string.Empty;
+    }
+
+    /// <summary>上传系统来源选项：空 Key = 固定选择；其余为「用户输入步骤 Uid|字段名」。</summary>
+    public sealed class AcbelSystemSourceOption
+    {
+        public string Key { get; set; }
+        public string Display { get; set; }
+        public override string ToString() => Display ?? string.Empty;
+    }
+
     /// <summary>
     /// 「上传Acbel」步骤：按字段规范组装 27 段上传资料，
     /// 先 ACBEL_SET_BASIC_INFO 写入基础资料（工单/站别工号/线别），再 CHKBAR_CODE 校验条码（失败只告警、不阻断），
@@ -506,6 +522,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
         private static readonly object BridgeGate = new object();
         private static IAcbelBridgeChannel _channel;
         private static bool _dbOpened;
+        private static AcbelSystem? _channelSystem;
 
         /// <summary>测试注入点：桥接通道工厂；为 null 时使用真实桥接进程。</summary>
         public static Func<IAcbelBridgeChannel> ChannelFactory { get; set; }
@@ -529,6 +546,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
 
                 _channel = null;
                 _dbOpened = false;
+                _channelSystem = null;
                 ChannelFactory = null;
             }
         }
@@ -540,6 +558,9 @@ namespace ShaoLu.Viewmodels.AutomationStep
         private bool _checkBarcode = true;
         private int _barcodeRowIndex = DefaultBarcodeRowIndex;
         private bool _rowsReady;
+        private AcbelSystem _uploadSystem = AcbelSystem.Legacy;
+        private Guid? _uploadSystemRefStepUid;
+        private string _uploadSystemRefFieldName = string.Empty;
 
         /// <summary>本次执行的上传摘要（逐段累积，结束时拼成 <see cref="LastUploadDetail"/>）。</summary>
         private readonly List<string> _uploadTrace = new List<string>();
@@ -632,6 +653,177 @@ namespace ShaoLu.Viewmodels.AutomationStep
         {
             get => _checkBarcode;
             set => SetProperty(ref _checkBarcode, value);
+        }
+
+        /// <summary>没有配置「用户输入」引用时使用的固定上传系统。</summary>
+        public AcbelSystem UploadSystem
+        {
+            get => _uploadSystem;
+            set
+            {
+                if (SetProperty(ref _uploadSystem, value))
+                {
+                    OnPropertyChanged(nameof(UploadSystemSummary));
+                    OnPropertyChanged(nameof(IsUploadSystemFixed));
+                }
+            }
+        }
+
+        /// <summary>「上传系统」引用来源步骤（必须是「用户输入」步骤；为空表示使用固定选择）。</summary>
+        public Guid? UploadSystemRefStepUid
+        {
+            get => _uploadSystemRefStepUid;
+            set
+            {
+                if (SetProperty(ref _uploadSystemRefStepUid, value)) RaiseUploadSystemChanged();
+            }
+        }
+
+        /// <summary>「上传系统」引用来源的字段名。</summary>
+        public string UploadSystemRefFieldName
+        {
+            get => _uploadSystemRefFieldName;
+            set
+            {
+                if (SetProperty(ref _uploadSystemRefFieldName, value ?? string.Empty)) RaiseUploadSystemChanged();
+            }
+        }
+
+        /// <summary>固定系统可选项。</summary>
+        [JsonIgnore]
+        public IReadOnlyList<AcbelSystemOption> UploadSystemOptions { get; } = new List<AcbelSystemOption>
+        {
+            new AcbelSystemOption { Value = AcbelSystem.Legacy, Display = AcbelSystemRules.LegacyDisplay },
+            new AcbelSystemOption { Value = AcbelSystem.Mas, Display = AcbelSystemRules.MasDisplay }
+        };
+
+        /// <summary>上传系统来源可选项：固定选择 + 当前工程中所有「用户输入」字段。</summary>
+        [JsonIgnore]
+        public ObservableCollection<AcbelSystemSourceOption> UploadSystemSources
+        {
+            get
+            {
+                var list = new ObservableCollection<AcbelSystemSourceOption>
+                {
+                    new AcbelSystemSourceOption { Key = string.Empty, Display = Loc("AcbelUploadSystemFixedOption", "固定选择") }
+                };
+                foreach (var pair in OtherSteps(Uid))
+                {
+                    var step = pair.Value as UserInputStep;
+                    if (step == null) continue;
+                    foreach (string fieldName in AcbelUploadRow.CollectUserInputFieldNames(step))
+                    {
+                        list.Add(new AcbelSystemSourceOption
+                        {
+                            Key = MakeUploadSystemSourceKey(step.Uid, fieldName),
+                            Display = pair.Key + ". " + step.Name + " / " + fieldName
+                        });
+                    }
+                }
+                // 已配置但来源步骤/字段已被删除时仍显示一项，避免下拉框静默变成空白
+                if (HasUploadSystemReference && !list.Any(o => o.Key == UploadSystemSourceKey))
+                {
+                    list.Add(new AcbelSystemSourceOption
+                    {
+                        Key = UploadSystemSourceKey,
+                        Display = Loc("AcbelUploadSystemSourceMissing", "（原引用已失效）") + " " + UploadSystemRefFieldName
+                    });
+                }
+                return list;
+            }
+        }
+
+        /// <summary>界面绑定用：当前上传系统来源的 Key（空串=固定选择）。</summary>
+        [JsonIgnore]
+        public string UploadSystemSourceKey
+        {
+            get => HasUploadSystemReference
+                ? _uploadSystemRefStepUid.Value.ToString("N") + "|" + _uploadSystemRefFieldName
+                : string.Empty;
+            set
+            {
+                // WPF 绑定初始化时可能先推送 null；不能把它当成“清除引用”，否则打开步骤详情就会丢掉已配的用户输入来源
+                if (value == null) return;
+                string key = value;
+                if (key.Length == 0)
+                {
+                    UploadSystemRefStepUid = null;
+                    UploadSystemRefFieldName = string.Empty;
+                    return;
+                }
+                int split = key.IndexOf('|');
+                if (split <= 0) return;
+                Guid uid;
+                if (!Guid.TryParse(key.Substring(0, split), out uid)) return;
+                string fieldName = key.Substring(split + 1).Trim();
+                if (fieldName.Length == 0) return;
+                UploadSystemRefStepUid = uid;
+                UploadSystemRefFieldName = fieldName;
+            }
+        }
+
+        [JsonIgnore]
+        public bool HasUploadSystemReference
+            => _uploadSystemRefStepUid.HasValue && !string.IsNullOrWhiteSpace(_uploadSystemRefFieldName);
+
+        /// <summary>没有引用时界面可编辑固定选择；配置了用户输入引用后由用户输入控制。</summary>
+        [JsonIgnore]
+        public bool IsUploadSystemFixed => !HasUploadSystemReference;
+
+        [JsonIgnore]
+        public string UploadSystemSummary
+            => HasUploadSystemReference
+                ? Loc("AcbelUploadSystemByUserInput", "由用户输入字段控制：") + _uploadSystemRefFieldName
+                : AcbelSystemRules.ToDisplay(_uploadSystem);
+
+        private static string MakeUploadSystemSourceKey(Guid stepUid, string fieldName)
+            => stepUid.ToString("N") + "|" + (fieldName ?? string.Empty).Trim();
+
+        private void RaiseUploadSystemChanged()
+        {
+            OnPropertyChanged(nameof(HasUploadSystemReference));
+            OnPropertyChanged(nameof(IsUploadSystemFixed));
+            OnPropertyChanged(nameof(UploadSystemSourceKey));
+            OnPropertyChanged(nameof(UploadSystemSources));
+            OnPropertyChanged(nameof(UploadSystemSummary));
+        }
+
+        /// <summary>
+        /// 解析本次上传使用的系统：配置了用户输入引用就读执行上下文里的字段值，否则用固定选择。
+        /// 空值/不认识的值一律失败，避免误写到另一套生产库。
+        /// </summary>
+        public bool TryResolveUploadSystem(out AcbelSystem system, out string error)
+        {
+            system = _uploadSystem;
+            error = null;
+            if (!HasUploadSystemReference)
+            {
+                if (_uploadSystemRefStepUid.HasValue || !string.IsNullOrWhiteSpace(_uploadSystemRefFieldName))
+                {
+                    error = Loc("AcbelUploadSystemIncompleteRef", "上传系统引用不完整（步骤或字段为空）");
+                    return false;
+                }
+                error = null;
+                return true;
+            }
+
+            string raw = null;
+            bool found = StepExecutionContext.TryGetUserInput(_uploadSystemRefStepUid.Value, _uploadSystemRefFieldName, out raw);
+            if (!found || string.IsNullOrWhiteSpace(raw))
+            {
+                error = string.Format(
+                    Loc("AcbelUploadSystemEmpty", "用户输入字段「{0}」为空或尚未填写"),
+                    _uploadSystemRefFieldName);
+                return false;
+            }
+            if (!AcbelSystemRules.TryParseChoice(raw, out system))
+            {
+                error = string.Format(
+                    Loc("AcbelUploadSystemInvalid", "用户输入字段「{0}」的值「{1}」无法识别（应为旧系统或新系统）"),
+                    _uploadSystemRefFieldName, raw.Trim());
+                return false;
+            }
+            return true;
         }
 
         /// <summary>
@@ -865,7 +1057,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
         /// **失败不阻断上传**：返回 false 表示「这一步没通过」，调用方记告警后继续上传；
         /// connectionLost = 桥接进程挂了/超时（连接缓存需要作废重开）。
         /// </summary>
-        private bool EnsureBarcodeChecked(IAcbelBridgeChannel channel, out string error, out bool connectionLost)
+        private bool EnsureBarcodeChecked(IAcbelBridgeChannel channel, AcbelSystem system, out string error, out bool connectionLost)
         {
             error = null;
             connectionLost = false;
@@ -894,7 +1086,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
                 call = channel.CheckBarcode(barcode, stationEmp);
             }
 
-            if (call != null && call.TransportOk && !call.TimedOut && AcbelBridgeClient.IsOk(call.Value))
+            if (call != null && call.TransportOk && !call.TimedOut && AcbelBridgeClient.IsOk(system, call.Value))
             {
                 _uploadTrace.Add("条码校验 条码=" + barcode + " 站别+工号=" + stationEmp + " → 通过");
                 return true;
@@ -912,7 +1104,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
         /// 取值与上传资料保持一致：工单号 = MO_NO（工令）、站别+工号 = STATION + UPD_USER、线别 = LINE_NAME。
         /// 返回 false 时不再执行 insert（避免写库被拒后误报成上传失败）。
         /// </summary>
-        private bool EnsureBasicInfo(IAcbelBridgeChannel channel, out string error)
+        private bool EnsureBasicInfo(IAcbelBridgeChannel channel, AcbelSystem system, out string error)
         {
             error = null;
 
@@ -939,7 +1131,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
             string callText = call == null ? null : (!string.IsNullOrEmpty(call.Value) ? call.Value : call.Error);
             _uploadTrace.Add(args + " → 返回 " + DescribeValue(callText) + (retried ? "（2 类别内部异常，已重试一次）" : string.Empty));
 
-            if (call != null && call.TransportOk && !call.TimedOut && AcbelBridgeClient.IsOk(call.Value)) return true;
+            if (call != null && call.TransportOk && !call.TimedOut && AcbelBridgeClient.IsOk(system, call.Value)) return true;
 
             if (call != null && call.TransportOk && !call.TimedOut && AcbelBridgeClient.IsBusinessFail(callText))
             {
@@ -974,6 +1166,16 @@ namespace ShaoLu.Viewmodels.AutomationStep
                 _uploadTrace.Add("校验通过（27 段齐全）");
                 _uploadTrace.Add("上传内容 " + DescribeUploadData(uploadData));
 
+                // 目标系统由配置/「用户输入」字段决定；先解析一次，整条上传链路固定使用同一套
+                AcbelSystem system;
+                string systemError;
+                if (!TryResolveUploadSystem(out system, out systemError))
+                {
+                    _uploadTrace.Add("上传系统：" + systemError);
+                    return Fail(prefix + Loc("AcbelFailUploadSystem", "上传系统无效") + "：" + systemError);
+                }
+                _uploadTrace.Add("上传系统=" + AcbelSystemRules.ToDisplay(system));
+
                 // 仅校验、不写库：不 open、不 insert，也不改变库连接状态
                 if (DryRun)
                 {
@@ -986,7 +1188,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
 
                 IAcbelBridgeChannel channel;
                 string openError;
-                if (!EnsureDatabaseOpen(out channel, out openError))
+                if (!EnsureDatabaseOpen(system, out channel, out openError))
                 {
                     _uploadTrace.Add("数据库连接失败：" + DescribeValue(openError));
                     return Fail(prefix + Loc("AcbelFailDbConnect", "连不上数据库") + "：" + openError);
@@ -995,12 +1197,12 @@ namespace ShaoLu.Viewmodels.AutomationStep
 
                 // 先写基础资料（ACBEL_SET_BASIC_INFO）：条码校验与上传都依赖它，所以必须排在条码校验之前
                 string basicError;
-                if (!EnsureBasicInfo(channel, out basicError))
+                if (!EnsureBasicInfo(channel, system, out basicError))
                     return Fail(prefix + Loc("AcbelFailBasicInfo", "写入基础信息失败") + "：" + basicError);
 
                 // 再校验条码（CHKBAR_CODE）：失败不阻断上传，记告警后跳过，交给上传本身去卡控
                 if (!CheckBarcode) _uploadTrace.Add("条码校验 未勾选，已跳过");
-                if (!EnsureBarcodeChecked(channel, out string barcodeError, out bool connectionLost))
+                if (!EnsureBarcodeChecked(channel, system, out string barcodeError, out bool connectionLost))
                 {
                     Logger.Warn("AcbelUpload: 条码校验未通过，已跳过（不阻断上传）：{0}", barcodeError);
                     if (connectionLost)
@@ -1008,7 +1210,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
                         // 桥接进程挂了/超时：缓存的库连接作废，重新 open 一次再上传
                         Logger.Warn("AcbelUpload: 条码校验时桥接不可用，重新打开数据库后再上传");
                         ResetCachedConnection();
-                        if (!EnsureDatabaseOpen(out channel, out string reopenError))
+                        if (!EnsureDatabaseOpen(system, out channel, out string reopenError))
                         {
                             _uploadTrace.Add("数据库重连失败：" + DescribeValue(reopenError));
                             return Fail(prefix + Loc("AcbelFailDbConnect", "连不上数据库") + "：" + reopenError);
@@ -1030,7 +1232,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
                 _uploadTrace.Add("上传返回 " + DescribeValue(text, call));
                 if (call != null && call.TransportOk && !call.TimedOut)
                 {
-                    if (AcbelBridgeClient.IsOk(call.Value)) return Succeed();
+                    if (AcbelBridgeClient.IsOk(system, call.Value)) return Succeed();
 
                     // 业务卡控（0}…）：弹窗给出返回码与详情，同时写进错误信息
                     if (AcbelBridgeClient.IsBusinessFail(text))
@@ -1091,6 +1293,9 @@ namespace ShaoLu.Viewmodels.AutomationStep
                 DryRun = DryRun,
                 CheckBarcode = CheckBarcode,
                 BarcodeRowIndex = BarcodeRowIndex,
+                UploadSystem = UploadSystem,
+                UploadSystemRefStepUid = UploadSystemRefStepUid,
+                UploadSystemRefFieldName = UploadSystemRefFieldName,
                 _programFileRow = _programFileRow == null ? null : _programFileRow.Clone(),
                 _requiredRows = new ObservableCollection<AcbelUploadRow>(_requiredRows.Select(r => r.Clone())),
                 _optionalRows = new ObservableCollection<AcbelUploadRow>(_optionalRows.Select(r => r.Clone())),
@@ -1142,7 +1347,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
             }
         }
 
-        private static bool EnsureDatabaseOpen(out IAcbelBridgeChannel channel, out string error)
+        private static bool EnsureDatabaseOpen(AcbelSystem system, out IAcbelBridgeChannel channel, out string error)
         {
             lock (BridgeGate)
             {
@@ -1150,10 +1355,14 @@ namespace ShaoLu.Viewmodels.AutomationStep
                 error = null;
                 try
                 {
-                    if (_channel == null)
+                    if (_channel == null || _channelSystem != system)
                     {
+                        if (_channel != null) DisposeChannel();
                         var factory = ChannelFactory;
-                        _channel = factory != null ? factory() : new AcbelBridgeChannelAdapter(new AcbelBridgeClient());
+                        _channel = factory != null
+                            ? factory()
+                            : new AcbelBridgeChannelAdapter(new AcbelBridgeClient(system: system));
+                        _channelSystem = system;
                         _dbOpened = false;
                     }
 
@@ -1164,7 +1373,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
                     }
 
                     var open = _channel.OpenDatabase();
-                    if (open != null && open.TransportOk && !open.TimedOut && AcbelBridgeClient.IsOk(open.Value))
+                    if (open != null && open.TransportOk && !open.TimedOut && AcbelBridgeClient.IsOk(system, open.Value))
                     {
                         _dbOpened = true;
                         channel = _channel;
@@ -1191,6 +1400,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
             var channel = _channel;
             _channel = null;
             _dbOpened = false;
+            _channelSystem = null;
             if (channel == null) return;
             try
             {

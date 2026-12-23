@@ -1,4 +1,4 @@
-﻿using AcbelMes;
+using AcbelMes;
 using NUnit.Framework;
 using ShaoLu.Models;
 using ShaoLu.Services;
@@ -998,6 +998,76 @@ namespace NUnitTest
                 if (File.Exists(filePath))
                     File.Delete(filePath);
             }
+        }
+
+        #endregion
+
+        #region 上传系统切换
+
+        [Test]
+        public void 上传系统_用户输入选择新系统_按新系统口径判定并记录()
+        {
+            var step = CreateValidStep();
+            Guid inputUid = Guid.NewGuid();
+            step.UploadSystem = AcbelSystem.Legacy;
+            step.UploadSystemRefStepUid = inputUid;
+            step.UploadSystemRefFieldName = "上传系统";
+            StepExecutionContext.Instance.SetUserInput(inputUid, new[]
+            {
+                new UserInputField { Name = "上传系统", Value = "新系统（MAS/MES）" }
+            });
+            _fake.OpenResult = Ok("PC_CALL_DB_OPEN_OK");
+            _fake.EnqueueInsert(Ok("1"));
+
+            Assert.That(step.RunAsync().GetAwaiter().GetResult(), Is.True, step.ErrorMessage);
+            Assert.That(_fake.OpenCount, Is.EqualTo(1));
+            Assert.That(_fake.InsertCount, Is.EqualTo(1));
+            Assert.That(step.LastUploadDetail, Does.Contain("上传系统=新系统（MAS/MES）"));
+        }
+
+        [Test]
+        public void 上传系统_用户输入为空或无法识别时拒绝上传且不调用桥接()
+        {
+            foreach (string value in new[] { "", "未知系统" })
+            {
+                AcbelUploadStep.ResetChannelCacheForTests();
+                _fake = new FakeAcbelChannel();
+                AcbelUploadStep.ChannelFactory = () => _fake;
+                var step = CreateValidStep();
+                Guid inputUid = Guid.NewGuid();
+                step.UploadSystemRefStepUid = inputUid;
+                step.UploadSystemRefFieldName = "上传系统";
+                StepExecutionContext.Instance.SetUserInput(inputUid, new[]
+                {
+                    new UserInputField { Name = "上传系统", Value = value }
+                });
+
+                bool ok = step.RunAsync().GetAwaiter().GetResult();
+
+                Assert.That(ok, Is.False, "值=" + value);
+                Assert.That(_fake.OpenCount, Is.EqualTo(0), "系统无效时不应连接任何库：" + value);
+                Assert.That(_fake.InsertCount, Is.EqualTo(0));
+                Assert.That(step.LastUploadDetail, Does.Contain("上传系统"));
+            }
+        }
+
+        [Test]
+        public void 上传系统_切换目标时重建桥接通道不复用上一套连接()
+        {
+            var step = CreateValidStep();
+            Guid inputUid = Guid.NewGuid();
+            step.UploadSystemRefStepUid = inputUid;
+            step.UploadSystemRefFieldName = "上传系统";
+            StepExecutionContext.Instance.SetUserInput(inputUid, "上传系统", "旧系统");
+            _fake.OpenResult = Ok("database");
+            Assert.That(step.RunAsync().GetAwaiter().GetResult(), Is.True, step.ErrorMessage);
+            Assert.That(_fake.OpenCount, Is.EqualTo(1));
+
+            StepExecutionContext.Instance.SetUserInput(inputUid, "上传系统", "新系统");
+            _fake.OpenResult = Ok("PC_CALL_DB_OPEN_OK");
+            Assert.That(step.RunAsync().GetAwaiter().GetResult(), Is.True, step.ErrorMessage);
+            Assert.That(_fake.OpenCount, Is.EqualTo(2), "切换系统后应重新 open");
+            Assert.That(_fake.DisposeCount, Is.GreaterThanOrEqualTo(1), "切系统时应释放旧桥接通道");
         }
 
         #endregion

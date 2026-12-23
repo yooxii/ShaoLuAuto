@@ -75,12 +75,6 @@ namespace ShaoLu
                 ExecutionLogService.CleanupOldLogs(ShaoLu.Utils.SingletonLocator.Settings.App.LogRetentionDays);
                 ProgramLogService.CleanupOldLogs();
 
-                // 5.1 准备 OCR 扩展（OCR 引擎单独发布，未安装时 OCR 相关功能在界面上禁用）
-                Services.Ocr.OcrExtensionHost.Initialize();
-                Logger.Info(Services.Ocr.OcrExtensionHost.IsAvailable
-                    ? $"OCR extension ready: {Services.Ocr.OcrExtensionHost.Description}"
-                    : $"OCR extension not available: {Services.Ocr.OcrExtensionHost.UnavailableReason}");
-
                 // 4. 直接显示主窗口（登录改为编辑时触发）
                 Logger.Info("Showing MainWindow directly.");
                 var mainWindow = new MainWindow();
@@ -92,6 +86,23 @@ namespace ShaoLu
 
                 // 5. 缓存 DPI 缩放因子（供 OCR 服务在后台线程使用）
                 OCRService.UpdateDpi();
+
+                // 5.1 准备 OCR 扩展：放到后台线程，主窗口先显示；界面订阅 StatusChanged 刷新
+                Logger.Info("OCR extension initialization: starting in background.");
+                var ocrInit = Services.Ocr.OcrExtensionHost.InitializeAsync();
+                _ = ocrInit.ContinueWith(t =>
+                {
+                    try
+                    {
+                        Logger.Info(Services.Ocr.OcrExtensionHost.IsAvailable
+                            ? $"OCR extension ready: {Services.Ocr.OcrExtensionHost.Description}"
+                            : $"OCR extension not available: {Services.Ocr.OcrExtensionHost.UnavailableReason}");
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Warn(ex, "OCR extension initialization continuation failed");
+                    }
+                }, TaskScheduler.Default);
             }
             catch (Exception ex)
             {

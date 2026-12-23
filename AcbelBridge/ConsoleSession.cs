@@ -15,7 +15,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
+using AcbelMes;
 
 namespace AcbelBridge
 {
@@ -93,6 +95,8 @@ namespace AcbelBridge
             AcbelFunction fn = DllFunctions.Find(command);
             if (fn == null)
                 return "未知命令：" + command + "（输入 help 查看全部命令）";
+            if (!Program.IsExportAvailable(fn.Name))
+                return "当前 DLL（" + AcbelSystemRules.ToDisplay(Program.SelectedSystem) + "）没有导出：" + fn.Name;
 
             string[] args = tokens.GetRange(1, tokens.Count - 1).ToArray();
             string[] prepared;
@@ -244,7 +248,7 @@ namespace AcbelBridge
 
         private static void AppendGroup(StringBuilder sb, Func<AcbelFunction, bool> filter)
         {
-            foreach (var f in DllFunctions.All)
+            foreach (var f in DllFunctions.ForCurrentSystem)
             {
                 if (!filter(f)) continue;
 
@@ -286,19 +290,22 @@ namespace AcbelBridge
         {
             var sb = new StringBuilder();
             sb.AppendLine("DLL：" + Program.DllPath + "（存在=" + System.IO.File.Exists(Program.DllPath) + "）");
+            sb.AppendLine("目标系统：" + AcbelSystemRules.ToDisplay(Program.SelectedSystem));
             sb.AppendLine("调用超时：" + (Program.CallTimeoutMs / 1000) + " 秒");
             sb.AppendLine("库名：" + (string.IsNullOrEmpty(Program.Database) ? "(未连接)" : Program.Database));
             sb.AppendLine("允许写库：" + (Program.AllowWrite ? "是" : "否（加 --allow-write）"));
             sb.AppendLine("D:\\AMZ_LOG：" + System.IO.Directory.Exists(@"D:\AMZ_LOG"));
             sb.AppendLine("D:\\TEST_DATA1：" + System.IO.Directory.Exists(@"D:\TEST_DATA1"));
-            sb.AppendLine("FAC_CODE.txt：" + System.IO.File.Exists(@"D:\CHROMA\FAC_CODE.txt"));
-            sb.Append("命令数：" + DllFunctions.All.Count);
+            if (Program.SelectedSystem == AcbelSystem.Legacy)
+                sb.AppendLine("FAC_CODE.txt：" + System.IO.File.Exists(@"D:\CHROMA\FAC_CODE.txt"));
+            sb.Append("命令数：" + DllFunctions.ForCurrentSystem.Count());
             return sb.ToString();
         }
 
         private static void PrintBanner()
         {
-            Console.WriteLine("AcbelBridge 控制台 — Acbel_Chroma_Test.dll（" + DllFunctions.All.Count + " 个导出）");
+            Console.WriteLine("AcbelBridge 控制台 — Acbel_Chroma_Test.dll（" + DllFunctions.ForCurrentSystem.Count() + " 个导出，"
+                + AcbelSystemRules.ToDisplay(Program.SelectedSystem) + "）");
             Console.WriteLine("DLL：" + Program.DllPath);
             Console.WriteLine("允许写 MES：" + (Program.AllowWrite ? "是" : "否（写入类命令需 --allow-write）"));
             Console.WriteLine("输入 help 查看命令，help <命令> 看用法，quit 退出。");

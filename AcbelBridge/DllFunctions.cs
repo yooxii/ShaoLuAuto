@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------------
-//  DllFunctions —— Acbel_Chroma_Test.dll 全部 23 个导出的命令目录
+//  DllFunctions —— Acbel_Chroma_Test.dll 导出命令目录（旧系统 23 个 / 新系统 21 个，按当前 DLL 过滤）
 //
 //  控制台命令集用：每个导出对应一条命令，参数按厂商文档的顺序逐个给出。
 //  参数一律用 IntPtr（PAnsiChar 语义）传入 8 KB 缓冲区：
@@ -13,6 +13,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -33,8 +34,6 @@ namespace AcbelBridge
         public string ResultHint;
         /// <summary>示例（控制台里可直接改着用）。</summary>
         public string Example;
-        /// <summary>按参数缓冲区调用 DLL。</summary>
-        public Func<IntPtr[], IntPtr> Invoke;
     }
 
     /// <summary>DLL 导出清单 + 参数缓冲区调用封装。</summary>
@@ -45,75 +44,6 @@ namespace AcbelBridge
 
         // ---------------------------------------------------------------- 导出声明
         // 全部是 stdcall + ANSI + 精确名称；参数一律 PAnsiChar（IntPtr 缓冲区）。
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_DATABASE_OPEN();
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_DATABASE_CLOSE();
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_SET_BASIC_INFO(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr CHKBAR_CODE(IntPtr a1, IntPtr a2, IntPtr a3);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr GET_ALL_INFO();
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr GREATR_BAR_CODE(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_MAPPING_STATION(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5, IntPtr a6, IntPtr a7);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr CHECK_PART_NO(IntPtr a1, IntPtr a2);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr CHKUCL_LCL(IntPtr a1);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr CHKML_NO(IntPtr a1);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_SYS_DATA(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5, IntPtr a6, IntPtr a7);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_INSERT_DATA(IntPtr a1, IntPtr a2, IntPtr a3);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr CHANGE_BARCODE_DC(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr AOI_INSERT_DATA(IntPtr a1, IntPtr a2, IntPtr a3);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_AMZ_MAPPING(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5, IntPtr a6, IntPtr a7, IntPtr a8);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_UPLOAD_DATA(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ICT_INSERT_DATA(IntPtr a1, IntPtr a2);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr FUN_VALUE(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5, IntPtr a6, IntPtr a7, IntPtr a8);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_SMT_LAB_CHK(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5, IntPtr a6);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_SMT_LAB_INS(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5, IntPtr a6, IntPtr a7, IntPtr a8);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_SMT_LAB_LK(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr ACBEL_AOI_UP(IntPtr a1, IntPtr a2, IntPtr a3, IntPtr a4, IntPtr a5, IntPtr a6, IntPtr a7, IntPtr a8, IntPtr a9, IntPtr a10);
-
-        [DllImport("Acbel_Chroma_Test.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr GET_TEST_PROGRAM(IntPtr a1, IntPtr a2, IntPtr a3);
-
         // ---------------------------------------------------------------- 清单
         /// <summary>全部 23 个导出（按「连接 / 只读 / 写入」分组排列，供 help 使用）。</summary>
         public static readonly List<AcbelFunction> All = new List<AcbelFunction>
@@ -125,7 +55,6 @@ namespace AcbelBridge
                 Args = new string[0],
                 ResultHint = "成功返回库名（通常 database）；失败 0}數據庫無法連接 / 0}連接DB Connection ERROR",
                 Example = "open",
-                Invoke = b => ACBEL_DATABASE_OPEN(),
             },
             new AcbelFunction
             {
@@ -134,7 +63,6 @@ namespace AcbelBridge
                 Args = new string[0],
                 ResultHint = "同 OPEN",
                 Example = "close",
-                Invoke = b => ACBEL_DATABASE_CLOSE(),
             },
             new AcbelFunction
             {
@@ -143,7 +71,6 @@ namespace AcbelBridge
                 Args = new[] { "db", "工单号(工令)", "站别+工号", "线别" },
                 ResultHint = "成功 1；失败 0}B001~B006（B006=線別錯誤）；2} 需重调一次",
                 Example = "set_basic_info @db HE47H1G001H18163 16521807605 H18",
-                Invoke = b => ACBEL_SET_BASIC_INFO(b[0], b[1], b[2], b[3]),
             },
             new AcbelFunction
             {
@@ -152,7 +79,6 @@ namespace AcbelBridge
                 Args = new[] { "db", "站别+工号", "条码" },
                 ResultHint = "成功 1；失败 0}C0xx-…；2} 需重调一次",
                 Example = "chkbar_code @db 16521807605 O4769455",
-                Invoke = b => CHKBAR_CODE(b[0], b[1], b[2]),
             },
             new AcbelFunction
             {
@@ -161,7 +87,6 @@ namespace AcbelBridge
                 Args = new string[0],
                 ResultHint = "返回字符串（内容由 DLL 决定）",
                 Example = "get_all_info",
-                Invoke = b => GET_ALL_INFO(),
             },
             new AcbelFunction
             {
@@ -171,7 +96,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功 1；失败 0}…；参数顺序厂商未给全，见 help 说明",
                 Example = "greatr_bar_code HE47H1G001H18163 PART_NO 1 \"\" \"\"",
-                Invoke = b => GREATR_BAR_CODE(b[0], b[1], b[2], b[3], b[4]),
             },
             new AcbelFunction
             {
@@ -181,7 +105,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功 1；失败 0}…",
                 Example = "mapping_station ...（7 个参数，见 help）",
-                Invoke = b => ACBEL_MAPPING_STATION(b[0], b[1], b[2], b[3], b[4], b[5], b[6]),
             },
             new AcbelFunction
             {
@@ -190,7 +113,6 @@ namespace AcbelBridge
                 Args = new[] { "MO_NO", "arg2" },
                 ResultHint = "成功 1；失败 0}…",
                 Example = "check_part_no HE47H1G001H18163 \"\"",
-                Invoke = b => CHECK_PART_NO(b[0], b[1]),
             },
             new AcbelFunction
             {
@@ -199,7 +121,6 @@ namespace AcbelBridge
                 Args = new[] { "MO_NO" },
                 ResultHint = "成功返回 1；失败 0}…",
                 Example = "chkucl_lcl HE47H1G001H18163",
-                Invoke = b => CHKUCL_LCL(b[0]),
             },
             new AcbelFunction
             {
@@ -208,7 +129,6 @@ namespace AcbelBridge
                 Args = new[] { "XTOOL_NO" },
                 ResultHint = "成功 1；失败 0}…",
                 Example = "chkml_no TOOL",
-                Invoke = b => CHKML_NO(b[0]),
             },
             new AcbelFunction
             {
@@ -218,7 +138,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功 1；失败 0}…；2} 需重调一次",
                 Example = "sys_data \"\" HE47H1G001H18163 165 ...",
-                Invoke = b => ACBEL_SYS_DATA(b[0], b[1], b[2], b[3], b[4], b[5], b[6]),
             },
             new AcbelFunction
             {
@@ -228,7 +147,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功 1；业务卡控 0}…；内部异常 2}（重试一次）",
                 Example = "insert @db \"PASS,,,O4769455,...\" LASER_1.PRG",
-                Invoke = b => ACBEL_INSERT_DATA(b[0], b[1], b[2]),
             },
             new AcbelFunction
             {
@@ -238,7 +156,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功返回新条码；失败 2}…；周期码错误等 0}…",
                 Example = "change_barcode_dc @db OLD123 HE47H1G001H18163 165",
-                Invoke = b => CHANGE_BARCODE_DC(b[0], b[1], b[2], b[3]),
             },
             new AcbelFunction
             {
@@ -248,7 +165,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功 1；失败 0}…",
                 Example = "aoi_insert ...（3 个参数）",
-                Invoke = b => AOI_INSERT_DATA(b[0], b[1], b[2]),
             },
             new AcbelFunction
             {
@@ -258,7 +174,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功 1；失败 0}…；2} 需重调一次",
                 Example = "amz_mapping ...（8 个参数）",
-                Invoke = b => ACBEL_AMZ_MAPPING(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]),
             },
             new AcbelFunction
             {
@@ -268,7 +183,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功 1；失败 0}…",
                 Example = "upload_data ...（5 个参数）",
-                Invoke = b => ACBEL_UPLOAD_DATA(b[0], b[1], b[2], b[3], b[4]),
             },
             new AcbelFunction
             {
@@ -278,7 +192,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功 1；失败 0}…",
                 Example = "ict_insert ...（2 个参数）",
-                Invoke = b => ICT_INSERT_DATA(b[0], b[1]),
             },
             new AcbelFunction
             {
@@ -288,7 +201,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功 1；失败 0}…",
                 Example = "fun_value ...（8 个参数）",
-                Invoke = b => FUN_VALUE(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]),
             },
             new AcbelFunction
             {
@@ -297,7 +209,6 @@ namespace AcbelBridge
                 Args = new[] { "错误信息(out)", "XMO", "XNUM", "XEMP", "XSTA", "XSEC" },
                 ResultHint = "成功 1；失败 0}…（错误信息参数里可能有详情）",
                 Example = "smt_lab_chk \"\" XMO 1 21104689 060 1",
-                Invoke = b => ACBEL_SMT_LAB_CHK(b[0], b[1], b[2], b[3], b[4], b[5]),
             },
             new AcbelFunction
             {
@@ -307,7 +218,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功 1；失败 0}…（错误信息参数里可能有详情）",
                 Example = "smt_lab_ins \"\" XMO BAR_A BAR_NEW H18 21104689 060 1",
-                Invoke = b => ACBEL_SMT_LAB_INS(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]),
             },
             new AcbelFunction
             {
@@ -317,7 +227,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功 1；失败 0}…",
                 Example = "smt_lab_lk \"\" A_SN BAR_B 060 1",
-                Invoke = b => ACBEL_SMT_LAB_LK(b[0], b[1], b[2], b[3], b[4]),
             },
             new AcbelFunction
             {
@@ -327,7 +236,6 @@ namespace AcbelBridge
                 Writes = true,
                 ResultHint = "成功 1；失败 0}…；2} 需重调一次",
                 Example = "aoi_up ...（10 个参数）",
-                Invoke = b => ACBEL_AOI_UP(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9]),
             },
             new AcbelFunction
             {
@@ -336,9 +244,12 @@ namespace AcbelBridge
                 Args = new[] { "MODEL_NO", "STATION", "MODEL_PROGRAM(out)" },
                 ResultHint = "成功 1（程序名写回 arg3）；失败 0}…",
                 Example = "get_program HE47H1G001H18163 165 \"\"",
-                Invoke = b => GET_TEST_PROGRAM(b[0], b[1], b[2]),
             },
         };
+
+        /// <summary>当前所选 DLL 实际提供的导出（新系统没有 ACBEL_UPLOAD_DATA / ICT_INSERT_DATA）。</summary>
+        public static IEnumerable<AcbelFunction> ForCurrentSystem
+            => All.Where(f => Program.IsExportAvailable(f.Name));
 
         /// <summary>按导出名或别名查命令（大小写不敏感）。</summary>
         public static AcbelFunction Find(string name)
@@ -415,7 +326,7 @@ namespace AcbelBridge
                     WriteBuffer(buffers[i], value);
                 }
 
-                IntPtr ret = Program.RunGuardedPtr(() => fn.Invoke(buffers));
+                IntPtr ret = Program.RunGuardedPtr(() => Program.InvokeExport(fn.Name, buffers));
 
                 for (int i = 0; i < n; i++)
                 {

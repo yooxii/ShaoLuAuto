@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -470,6 +470,54 @@
   </data>
   <data name="AcbelProgramFile" xml:space="preserve">
     <value>鐳雕程式檔名</value>
+  </data>
+  <data name="AcbelUploadSystemFixedOption" xml:space="preserve">
+    <value>固定選擇</value>
+  </data>
+  <data name="AcbelUploadSystemSourceMissing" xml:space="preserve">
+    <value>（原參照已失效）</value>
+  </data>
+  <data name="AcbelUploadSystemByUserInput" xml:space="preserve">
+    <value>由使用者輸入欄位控制：</value>
+  </data>
+  <data name="AcbelUploadSystemIncompleteRef" xml:space="preserve">
+    <value>上傳系統參照不完整（來源步驟或欄位為空）</value>
+  </data>
+  <data name="AcbelUploadSystemEmpty" xml:space="preserve">
+    <value>使用者輸入欄位「{0}」為空或尚未填寫</value>
+  </data>
+  <data name="AcbelUploadSystemInvalid" xml:space="preserve">
+    <value>使用者輸入欄位「{0}」的值「{1}」無法識別（應為舊系統或新系統）</value>
+  </data>
+  <data name="AcbelFailUploadSystem" xml:space="preserve">
+    <value>上傳系統無效</value>
+  </data>
+  <data name="Ext_StatusInitializing" xml:space="preserve">
+    <value>OCR 擴充：正在載入…</value>
+  </data>
+  <data name="Ext_StatusFailed" xml:space="preserve">
+    <value>OCR 擴充：無法使用（{0}）</value>
+  </data>
+  <data name="Ocr_ExtensionInitializing" xml:space="preserve">
+    <value>OCR 擴充正在載入…</value>
+  </data>
+  <data name="Ocr_ExtensionNotStarted" xml:space="preserve">
+    <value>OCR 擴充尚未載入。</value>
+  </data>
+  <data name="Ocr_ExtensionInitTimeout" xml:space="preserve">
+    <value>OCR 擴充初始化超過 {0} 秒未完成（可能是原生庫載入/初始化卡住），OCR 功能暫不可用；其餘功能可繼續使用。</value>
+  </data>
+  <data name="Ocr_ExtensionShutdown" xml:space="preserve">
+    <value>OCR 擴充已關閉。</value>
+  </data>
+  <data name="AcbelUploadSystem" xml:space="preserve">
+    <value>上傳系統</value>
+  </data>
+  <data name="AcbelUploadSystemSource" xml:space="preserve">
+    <value>來源</value>
+  </data>
+  <data name="AcbelUploadSystemHint" xml:space="preserve">
+    <value>未選擇使用者輸入欄位時使用左側固定系統；選擇使用者輸入欄位後，執行時以該欄位的值決定上傳到舊系統或新系統。</value>
   </data>
   <data name="AcbelDryRun" xml:space="preserve">
     <value>僅校驗、不寫庫</value>

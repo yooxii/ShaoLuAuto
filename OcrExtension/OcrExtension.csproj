@@ -65,10 +65,21 @@
   <ItemGroup>
     <!-- 只为拿到原生库（x64\tesseract55.dll / x64\leptonica-1.85.0.dll）的复制目标，托管程序集走上面的 Reference -->
     <PackageReference Include="TesseractOCR" Version="5.5.2" ExcludeAssets="compile;runtime" />
-    <!-- TesseractOCR 的托管包需要 ILogger：随扩展带一份（主程序的版本不同，靠程序集版本并存避免冲突） -->
+    <!-- TesseractOCR 的托管包需要 ILogger：版本必须与主程序一致，避免同名强命名程序集并存时解析卡死 -->
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions">
-      <Version>10.0.3</Version>
+      <Version>10.0.10</Version>
     </PackageReference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <Target Name="CopyVcRuntimeForOcrExtension" AfterTargets="Build">
+    <!-- Tesseract/Leptonica 由 VS2022 编译，必须配 2015-2022 x64 运行库；随扩展带一份最新 VC CRT，
+         运行期由 TesseractOcrEngine 先按全路径预加载，避免客户机只有旧版 msvcp140.dll 时初始化崩溃/卡死。 -->
+    <ItemGroup>
+      <VcRuntimeDll Include="$(MSBuildExtensionsPath32)\..\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT\msvcp140*.dll" />
+      <VcRuntimeDll Include="$(MSBuildExtensionsPath32)\..\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT\vcruntime140*.dll" />
+      <VcRuntimeDll Include="$(MSBuildExtensionsPath32)\..\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT\concrt140.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(VcRuntimeDll)" DestinationFolder="$(OutDir)x64" SkipUnchangedFiles="true" Condition="'@(VcRuntimeDll)' != ''" />
+    <Message Importance="high" Text="OCR extension: copied @(VcRuntimeDll->Count()) VC runtime file(s) to $(OutDir)x64" Condition="'@(VcRuntimeDll)' != ''" />
+  </Target>
 </Project>

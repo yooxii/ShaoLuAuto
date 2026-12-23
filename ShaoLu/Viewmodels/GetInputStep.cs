@@ -1,4 +1,4 @@
-﻿﻿using CommunityToolkit.Mvvm.Input;
+﻿using CommunityToolkit.Mvvm.Input;
 using ShaoLu.Models;
 using ShaoLu.Services;
 using ShaoLu.Views;
@@ -46,7 +46,15 @@ namespace ShaoLu.Viewmodels.AutomationStep
 
         /// <summary>所有获取方式（供 ComboBox 绑定）；OCR 扩展未安装时不列 OCR 模式</summary>
         [JsonIgnore]
-        public List<GetInputMode> InputModes { get; } = BuildInputModes();
+        public List<GetInputMode> InputModes => BuildInputModes();
+
+        public override void OnOcrAvailabilityChanged()
+        {
+            OnPropertyChanged(nameof(InputModes));
+            OnPropertyChanged(nameof(IsOcrAvailable));
+            OnPropertyChanged(nameof(OcrUnavailableHint));
+            OnPropertyChanged(nameof(OcrUnavailableVisibility));
+        }
 
         private static List<GetInputMode> BuildInputModes()
         {

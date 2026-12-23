@@ -72,6 +72,7 @@ namespace ShaoLu.Services
         private readonly object _gate = new object();
         private readonly string _bridgeExe;
         private readonly int _callTimeoutSeconds;
+        private readonly AcbelSystem _system;
         private readonly StringBuilder _stderr = new StringBuilder();
         private static readonly NLog.Logger _log = NLog.LogManager.GetCurrentClassLogger();
 
@@ -83,15 +84,19 @@ namespace ShaoLu.Services
         /// <summary>桥接进程可执行文件路径；null 表示按 <see cref="ResolveBridgeExe"/> 自动定位。</summary>
         public static string BridgeExeOverride { get; set; }
 
-        public AcbelBridgeClient(string bridgeExe = null, int callTimeoutSeconds = 60)
+        public AcbelBridgeClient(string bridgeExe = null, int callTimeoutSeconds = 60, AcbelSystem system = AcbelSystem.Legacy)
         {
             if (callTimeoutSeconds <= 0) callTimeoutSeconds = 60;
             _callTimeoutSeconds = callTimeoutSeconds;
+            _system = system;
             _bridgeExe = ResolveBridgeExe(bridgeExe ?? BridgeExeOverride);
         }
 
         /// <summary>桥接进程路径。</summary>
         public string BridgeExe { get { return _bridgeExe; } }
+
+        /// <summary>本客户端对应的目标系统（决定桥接进程加载哪一份 DLL）。</summary>
+        public AcbelSystem System { get { return _system; } }
 
         /// <summary>桥接进程的 stderr（诊断用）。</summary>
         public string StandardError { get { lock (_gate) return _stderr.ToString(); } }
@@ -152,7 +157,7 @@ namespace ShaoLu.Services
                     StandardErrorEncoding = new UTF8Encoding(false),
                     WorkingDirectory = Path.GetDirectoryName(_bridgeExe)
                 };
-                psi.Arguments = "--call-timeout " + _callTimeoutSeconds;
+                psi.Arguments = "--call-timeout " + _callTimeoutSeconds + " --system " + AcbelSystemRules.ToKey(_system);
 #if DEBUG
                 // Debug 构建默认把桥接的每条命令/响应写入 AcbelBridge.log
                 psi.Arguments += " --log";
@@ -381,28 +386,26 @@ namespace ShaoLu.Services
             return dllResult == "1" || string.Equals(dllResult, "database", StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>按目标系统判定成功：旧系统沿用 1/database，新系统接受 P_RESULT 的非错误文本。</summary>
+        public static bool IsOk(AcbelSystem system, string dllResult)
+            => AcbelSystemRules.IsOk(system, dllResult);
+
         /// <summary>是否为厂商定义的内部异常（"2}…"），文档要求此时重新调用一次。</summary>
         public static bool IsRetryNeeded(string dllResult)
         {
-            return !string.IsNullOrEmpty(dllResult) && dllResult.StartsWith("2}", StringComparison.Ordinal);
+            return AcbelSystemRules.IsRetryNeeded(dllResult);
         }
 
         /// <summary>是否为业务卡控失败（"0}…"）。</summary>
         public static bool IsBusinessFail(string dllResult)
         {
-            return !string.IsNullOrEmpty(dllResult) && dllResult.StartsWith("0", StringComparison.Ordinal);
+            return AcbelSystemRules.IsBusinessFail(dllResult);
         }
 
         /// <summary>取出 "0}B006-線別錯誤…" 里的异常码 B006；取不到返回 null。</summary>
         public static string ExtractErrorCode(string dllResult)
         {
-            if (string.IsNullOrEmpty(dllResult) || dllResult[0] != '0') return null;
-            int brace = dllResult.IndexOf('}');
-            if (brace < 0 || brace + 1 >= dllResult.Length) return null;
-            int end = brace + 1;
-            while (end < dllResult.Length && !char.IsWhiteSpace(dllResult[end]) && dllResult[end] != '-' && dllResult[end] != '（')
-                end++;
-            return dllResult.Substring(brace + 1, end - brace - 1);
+            return AcbelSystemRules.ExtractErrorCode(dllResult);
         }
     }
 }

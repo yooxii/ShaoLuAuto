@@ -46,11 +46,18 @@
     <Compile Include="..\Shared\AcbelInsertDataSpec.cs">
       <Link>Shared\AcbelInsertDataSpec.cs</Link>
     </Compile>
+    <Compile Include="..\Shared\AcbelSystem.cs">
+      <Link>Shared\AcbelSystem.cs</Link>
+    </Compile>
   </ItemGroup>
   <ItemGroup>
     <!-- 32 位原生 DLL 复制到桥接进程输出目录（不要用 <Reference>，见 Reference\Acbel_Chroma_Test-接入说明.md 第 4 节） -->
     <None Include="..\Reference\Acbel_Chroma_Test.dll">
-      <Link>Acbel_Chroma_Test.dll</Link>
+      <Link>Acbel\Legacy\Acbel_Chroma_Test.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\Reference\mes\Acbel_Chroma_Test.dll">
+      <Link>Acbel\Mas\Acbel_Chroma_Test.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

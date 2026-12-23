@@ -13,6 +13,7 @@
                 TesseractOCR.dll
                 Microsoft.Extensions.Logging.Abstractions.dll  (+ other managed deps)
                 x64\tesseract55.dll, x64\leptonica-1.85.0.dll
+                x64\msvcp140*.dll, vcruntime140*.dll  (随包 VC 运行库)
                 tessdata\*.traineddata
             安装说明.txt
 
@@ -107,7 +108,9 @@ $mustHave = @(
     'ShaoLu.OcrExtension.dll',
     'TesseractOCR.dll',
     'x64\tesseract55.dll',
-    'x64\leptonica-1.85.0.dll'
+    'x64\leptonica-1.85.0.dll',
+    'x64\msvcp140.dll',
+    'x64\vcruntime140.dll'
 )
 foreach ($name in $mustHave) {
     $path = Join-Path $ocrDir $name
@@ -144,8 +147,8 @@ ShaoLu / AutoShaoLu —— OCR 扩展安装说明
 
 五、注意
     - 本扩展是 x64 版本，只能配 x64 的主程序使用。
-    - 运行 Tesseract 原生库需要 Microsoft Visual C++ 2015-2022 运行库（x64）；多数机器已自带，
-      若程序日志里出现原生库加载失败，安装 vc_redist.x64.exe 后重启程序即可。
+    - 本扩展的 x64 目录已随包附带新版 Microsoft Visual C++ 运行库（msvcp140 / vcruntime140 等），
+      无需另外安装；若仍提示运行库版本过旧，请安装最新 vc_redist.x64.exe 后重启程序。
 '@
 $readmePath = Join-Path $packageDir '安装说明.txt'
 [System.IO.File]::WriteAllText($readmePath, $readme, (New-Object System.Text.UTF8Encoding($true)))

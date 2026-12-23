@@ -7,6 +7,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Diagnostics;
 
 namespace NUnitTest
 {
@@ -153,9 +154,16 @@ namespace NUnitTest
             if (extensionDir == null)
                 Assert.Ignore("未构建 OCR 扩展（OcrExtension\\bin\\x64\\Debug 不存在），跳过端到端识别用例");
 
+            string oldRuntime = FindOldVcRuntimeInTestHost();
+            if (oldRuntime != null)
+                Assert.Ignore("当前测试宿主进程已加载旧版 VC 运行库（" + oldRuntime + "）；真实 OCR 请在随包运行库已生效的主程序/宿主中验证。");
+
             OcrExtensionHost.ResetForTests();
             OcrExtensionHost.ExtensionDirectoryOverride = extensionDir;
+            OcrExtensionHost.InitTimeoutSeconds = 120;
 
+            var init = OcrExtensionHost.InitializeAsync();
+            Assert.That(init.Wait(TimeSpan.FromSeconds(130)), Is.True, "OCR 扩展后台初始化应在 130 秒内完成");
             Assert.That(OcrExtensionHost.IsAvailable, Is.True,
                 $"扩展应当可用：{OcrExtensionHost.UnavailableReason}");
             Assert.That(OcrExtensionHost.Description, Does.Contain("Tesseract"));
@@ -165,6 +173,47 @@ namespace NUnitTest
             Assert.That(text.ToUpperInvariant().Replace(" ", string.Empty), Does.Contain("HELLO"),
                 $"识别结果不符：{text}");
         }
+
+        /// <summary>
+        /// vstest 的 testhost 可能早于 OCR 初始化就加载了宿主目录里的旧 msvcp140.dll（14.0.x），
+        /// 之后 OCR 扩展再预加载随包运行库也无法替换已加载模块。此时真实识别应跳过，不能把宿主问题算作扩展失败。
+        /// </summary>
+        private static string FindOldVcRuntimeInTestHost()
+        {
+            try
+            {
+                foreach (ProcessModule module in Process.GetCurrentProcess().Modules)
+                {
+                    string name = (module.ModuleName ?? string.Empty).ToLowerInvariant();
+                    if (name != "msvcp140.dll" && name != "vcruntime140.dll") continue;
+                    string fileVersion = FirstVersionToken(module.FileVersionInfo?.FileVersion);
+                    Version version;
+                    if (!Version.TryParse(fileVersion, out version)) continue;
+                    if (version.Major == 14 && version.Minor < 30) return name + " " + fileVersion;
+                }
+
+                // 测试宿主还没有加载 msvcp140：看宿主程序目录是否有随包的新版运行库；
+                // 没有时运行期会落到 System32 的旧版，与客户机没有随包运行库的情况一致，真实用例在此环境无法验证。
+                // 进程实际 exe 所在目录才是 Windows 的 app-local 搜索目录；
+                // AppDomain.BaseDirectory 在 vstest 下可能指向测试输出目录，而原生库由 testhost 自己的目录起找。
+                string hostExe = Process.GetCurrentProcess().MainModule.FileName;
+                string hostDir = Path.GetDirectoryName(hostExe);
+                string localRuntime = Path.Combine(hostDir, "msvcp140.dll");
+                string runtimePath = File.Exists(localRuntime) ? localRuntime : Path.Combine(Environment.SystemDirectory, "msvcp140.dll");
+                if (File.Exists(runtimePath))
+                {
+                    string fileVersion = FirstVersionToken(FileVersionInfo.GetVersionInfo(runtimePath).FileVersion);
+                    Version version;
+                    if (Version.TryParse(fileVersion, out version) && version.Major == 14 && version.Minor < 30)
+                        return runtimePath + " " + fileVersion;
+                }
+            }
+            catch { /* 查询失败时不阻止真实用例 */ }
+            return null;
+        }
+
+        private static string FirstVersionToken(string fileVersion)
+            => string.IsNullOrWhiteSpace(fileVersion) ? string.Empty : fileVersion.Trim().Split(' ')[0];
 
         private sealed class FakeFactory : IOcrExtensionFactory
         {

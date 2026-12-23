@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -470,6 +470,54 @@
   </data>
   <data name="AcbelProgramFile" xml:space="preserve">
     <value>Laser program file</value>
+  </data>
+  <data name="AcbelUploadSystemFixedOption" xml:space="preserve">
+    <value>Fixed selection</value>
+  </data>
+  <data name="AcbelUploadSystemSourceMissing" xml:space="preserve">
+    <value>(reference no longer exists)</value>
+  </data>
+  <data name="AcbelUploadSystemByUserInput" xml:space="preserve">
+    <value>Controlled by User Input: </value>
+  </data>
+  <data name="AcbelUploadSystemIncompleteRef" xml:space="preserve">
+    <value>Target system reference is incomplete (source step or field is missing)</value>
+  </data>
+  <data name="AcbelUploadSystemEmpty" xml:space="preserve">
+    <value>User Input field "{0}" is empty or has not been filled in</value>
+  </data>
+  <data name="AcbelUploadSystemInvalid" xml:space="preserve">
+    <value>User Input field "{0}" has unrecognized target system "{1}" (use Legacy or MAS)</value>
+  </data>
+  <data name="AcbelFailUploadSystem" xml:space="preserve">
+    <value>Invalid target system</value>
+  </data>
+  <data name="Ext_StatusInitializing" xml:space="preserve">
+    <value>OCR extension: loading...</value>
+  </data>
+  <data name="Ext_StatusFailed" xml:space="preserve">
+    <value>OCR extension: unavailable ({0})</value>
+  </data>
+  <data name="Ocr_ExtensionInitializing" xml:space="preserve">
+    <value>OCR extension is loading...</value>
+  </data>
+  <data name="Ocr_ExtensionNotStarted" xml:space="preserve">
+    <value>OCR extension has not been loaded yet.</value>
+  </data>
+  <data name="Ocr_ExtensionInitTimeout" xml:space="preserve">
+    <value>OCR extension initialization did not finish within {0} seconds (native library loading/initialization may be stuck); OCR is unavailable, other features keep working.</value>
+  </data>
+  <data name="Ocr_ExtensionShutdown" xml:space="preserve">
+    <value>OCR extension is shut down.</value>
+  </data>
+  <data name="AcbelUploadSystem" xml:space="preserve">
+    <value>Target system</value>
+  </data>
+  <data name="AcbelUploadSystemSource" xml:space="preserve">
+    <value>Source</value>
+  </data>
+  <data name="AcbelUploadSystemHint" xml:space="preserve">
+    <value>Default target when no User Input field is selected; choosing a User Input field lets the operator switch systems at run time.</value>
   </data>
   <data name="AcbelDryRun" xml:space="preserve">
     <value>Validate only (no DB write)</value>

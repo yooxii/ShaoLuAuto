@@ -1,4 +1,4 @@
-﻿﻿using CommunityToolkit.Mvvm.Input;
+﻿using CommunityToolkit.Mvvm.Input;
 using ShaoLu.Models;
 using ShaoLu.Services;
 using ShaoLu.Utils;
@@ -988,6 +988,13 @@ namespace ShaoLu.Viewmodels.AutomationStep
         /// <summary>OCR 扩展是否可用（OCR 区域识别需要单独的扩展包）</summary>
         [JsonIgnore]
         public bool IsOcrAvailable => Services.OCRService.IsAvailable;
+
+        public override void OnOcrAvailabilityChanged()
+        {
+            OnPropertyChanged(nameof(IsOcrAvailable));
+            OnPropertyChanged(nameof(OcrUnavailableHint));
+            OnPropertyChanged(nameof(OcrUnavailableVisibility));
+        }
 
         /// <summary>OCR 扩展不可用提示文字（可用时为空字符串）</summary>
         [JsonIgnore]

@@ -57,7 +57,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="..\Reference\mes\Acbel_Chroma_Test.dll">
-      <Link>Acbel\Mas\Acbel_Chroma_Test.dll</Link>
+      <Link>Acbel\Mes\Acbel_Chroma_Test.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

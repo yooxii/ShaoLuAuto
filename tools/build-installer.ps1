@@ -4,8 +4,8 @@
 
 .DESCRIPTION
     1. 取 ShaoLu.csproj 的 ApplicationVersion；
-    2. 构建/准备主体目录与 OCR 扩展目录（可用 -SkipBuild 复用已有产物，但仍需存在）；
-    3. 合并到临时 stage：主体文件 + extensions\Ocr（安装包自带 OCR 扩展与 VC 运行库）；
+    2. 构建/准备主体目录（可用 -SkipBuild 复用已有产物，但仍需存在）；
+    3. 将主体文件复制到临时 stage（安装包不包含 OCR 扩展，扩展由程序内「扩展 → 下载 OCR 扩展」按需下载）；
     4. 调用 Inno Setup 的 ISCC.exe 输出 AutoShaoLu_Setup_<版本>.exe 到 ShaoLu\bin\publish。
 
 .EXAMPLE
@@ -24,7 +24,6 @@ $root = Split-Path -Parent $PSScriptRoot
 $csproj = Join-Path $root 'ShaoLu\ShaoLu.csproj'
 $publishRoot = Join-Path $root 'ShaoLu\bin\publish'
 $packMain = Join-Path $PSScriptRoot 'pack-release.ps1'
-$packOcr = Join-Path $PSScriptRoot 'pack-ocr-extension.ps1'
 $iss = Join-Path $PSScriptRoot 'installer\AutoShaoLu.iss'
 
 function Resolve-Version {
@@ -56,19 +55,14 @@ function Resolve-Iscc {
 if (-not $Version) { $Version = Resolve-Version -CsprojPath $csproj }
 $iscc = Resolve-Iscc -Explicit $Iscc
 $mainDir = Join-Path $publishRoot "AutoShaoLu_$Version"
-$ocrDir = Join-Path $publishRoot "AutoShaoLu_${Version}_OcrExtension\Ocr"
 
 if (-not $SkipBuild) {
     Write-Host "==> 打包主体目录（$Version）"
     & $packMain -Version $Version -Force
     if ($LASTEXITCODE -ne 0) { throw '主体目录打包失败。' }
-    Write-Host "==> 打包 OCR 扩展目录（$Version）"
-    & $packOcr -Version $Version -Force
-    if ($LASTEXITCODE -ne 0) { throw 'OCR 扩展目录打包失败。' }
 }
 
 if (-not (Test-Path -LiteralPath (Join-Path $mainDir 'ShaoLu.exe'))) { throw "主体目录缺少 ShaoLu.exe：$mainDir" }
-if (-not (Test-Path -LiteralPath (Join-Path $ocrDir 'ShaoLu.OcrExtension.dll'))) { throw "OCR 扩展目录缺少入口程序集：$ocrDir" }
 
 $stageRoot = Join-Path $publishRoot 'installer-stage'
 $stage = Join-Path $stageRoot $Version
@@ -80,9 +74,9 @@ if (Test-Path -LiteralPath $stage) {
 }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Copy-Item -Path (Join-Path $mainDir '*') -Destination $stage -Recurse -Force
-$extDest = Join-Path $stage 'extensions\Ocr'
-New-Item -ItemType Directory -Path $extDest -Force | Out-Null
-Copy-Item -Path (Join-Path $ocrDir '*') -Destination $extDest -Recurse -Force
+if (Test-Path -LiteralPath (Join-Path $stage 'extensions\Ocr')) {
+    throw '主体目录不应包含 extensions\Ocr（OCR 扩展由程序内按需下载）。'
+}
 
 $outExe = Join-Path $publishRoot "AutoShaoLu_Setup_$Version.exe"
 if (Test-Path -LiteralPath $outExe) { Remove-Item -LiteralPath $outExe -Force }

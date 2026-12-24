@@ -1291,6 +1291,79 @@ namespace ShaoLu
             }
         }
 
+        /// <summary>从共享更新目录下载 OCR 扩展包（带进度），校验安装后提示重启程序。</summary>
+        private async void ExtDownloadOcr_Click(object sender, RoutedEventArgs e)
+        {
+            if (!GuardRunningForFileOperation()) return;
+            if (!await ConfirmDiscardChangesAsync()) return;
+
+            WindowUpdateProgress progressWindow = null;
+            OcrExtensionValidationResult validation = null;
+            DownloadedOcrExtension download = null;
+            try
+            {
+                OcrExtensionPackageInfo info = await UpdateService.GetOcrExtensionInfoAsync(appSettings);
+                progressWindow = new WindowUpdateProgress { Owner = this };
+                progressWindow.Configure(
+                    LanguageService.GetLocalizedString("Ext_DownloadTitle", "下载 OCR 扩展"),
+                    LanguageService.GetLocalizedString("Ext_Downloading", "正在下载 OCR 扩展…"),
+                    LanguageService.GetLocalizedString("Ext_DownloadVerifying", "正在校验 OCR 扩展包完整性…"),
+                    null,
+                    LanguageService.GetLocalizedString("Ext_DownloadDone", "OCR 扩展下载完成"),
+                    LanguageService.GetLocalizedString("Ext_DownloadDoneDetail", "下载与校验完成，正在安装…"));
+                progressWindow.Show();
+                var progress = new Progress<UpdateProgress>(p => progressWindow.ApplyProgress(p));
+                download = await UpdateService.DownloadOcrExtensionAsync(info, progress);
+                progressWindow.ApplyProgress(new UpdateProgress { Stage = UpdateProgressStage.Done, BytesDone = 1, TotalBytes = 1 });
+                await Task.Delay(250);
+                progressWindow.CompleteAndClose();
+                progressWindow = null;
+
+                validation = await Task.Run(() => OcrExtensionInstaller.Validate(download.ZipPath));
+                if (!validation.IsValid)
+                {
+                    ShowExtensionError(
+                        LanguageService.GetLocalizedString("Ext_ValidateFailed", "扩展包检查未通过："),
+                        validation.Errors);
+                    return;
+                }
+
+                await Task.Run(() => OcrExtensionInstaller.Install(validation));
+                string target = OcrExtensionInstaller.TargetDirectory;
+                NLog.LogManager.GetCurrentClassLogger().Info(
+                    "OCR extension downloaded and installed to {0} ({1})", target, validation.Summary);
+
+                var (_, popupTask) = WindowAsyncPopup.Show(
+                    string.Format(LanguageService.GetLocalizedString("Ext_InstallSucceeded",
+                        "OCR 扩展已安装：{0}\n位置：{1}\n程序即将重启以加载扩展。"), validation.Summary, target),
+                    LanguageService.GetLocalizedString("Ext_InstallTitle", "安装 OCR 扩展"),
+                    PopupButtons.OK, MessageBoxImage.Information);
+                await Task.WhenAny(popupTask, Task.Delay(1500));
+                RestartApplication();
+            }
+            catch (Exception ex)
+            {
+                NLog.LogManager.GetCurrentClassLogger().Error(ex, "Download OCR extension failed");
+                try { progressWindow?.CompleteAndClose(); } catch { }
+                WindowAsyncPopup.Show(
+                    string.Format(LanguageService.GetLocalizedString("Ext_DownloadFailed", "下载 OCR 扩展失败：{0}"), ex.Message),
+                    LanguageService.GetLocalizedString("Ext_DownloadTitle", "下载 OCR 扩展"),
+                    PopupButtons.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                OcrExtensionInstaller.Cleanup(validation);
+                try
+                {
+                    if (download != null && !string.IsNullOrWhiteSpace(download.WorkRoot) &&
+                        Directory.Exists(download.WorkRoot))
+                        Directory.Delete(download.WorkRoot, true);
+                }
+                catch { }
+                RefreshExtensionMenu();
+            }
+        }
+
         /// <summary>移除 OCR 扩展（装完同样重载程序）</summary>
         private async void ExtRemoveOcr_Click(object sender, RoutedEventArgs e)
         {

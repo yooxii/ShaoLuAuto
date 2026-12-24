@@ -177,7 +177,7 @@ if ($openCvCopies.Count -gt 1) {
 
 # ---------- 复制 AcbelBridge ----------
 # 复制 exe 到包目录根（ResolveBridgeExe 第 3 条找 ShaoLu.exe 旁边），两份同名 DLL 分目录存放：
-# Acbel\Legacy\Acbel_Chroma_Test.dll（旧系统）与 Acbel\Mas\Acbel_Chroma_Test.dll（新系统 MAS）。
+# Acbel\Legacy\Acbel_Chroma_Test.dll（旧系统）与 Acbel\Mes\Acbel_Chroma_Test.dll（新系统 MES）。
 $bridgeExe = Join-Path $bridgeDir 'AcbelBridge.exe'
 if (-not (Test-Path -LiteralPath $bridgeExe)) {
     throw "AcbelBridge output missing: $bridgeExe"
@@ -185,7 +185,7 @@ if (-not (Test-Path -LiteralPath $bridgeExe)) {
 Copy-Item -LiteralPath $bridgeExe -Destination (Join-Path $packageDir 'AcbelBridge.exe') -Force
 $bridgeDlls = @(
     @{ Source = Join-Path $bridgeDir 'Acbel\Legacy\Acbel_Chroma_Test.dll'; Relative = 'Acbel\Legacy\Acbel_Chroma_Test.dll' },
-    @{ Source = Join-Path $bridgeDir 'Acbel\Mas\Acbel_Chroma_Test.dll'; Relative = 'Acbel\Mas\Acbel_Chroma_Test.dll' }
+    @{ Source = Join-Path $bridgeDir 'Acbel\Mes\Acbel_Chroma_Test.dll'; Relative = 'Acbel\Mes\Acbel_Chroma_Test.dll' }
 )
 foreach ($dll in $bridgeDlls) {
     if (-not (Test-Path -LiteralPath $dll.Source)) {

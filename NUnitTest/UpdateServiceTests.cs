@@ -255,6 +255,75 @@ namespace NUnitTest
             }
         }
 
+        [Test]
+        public async System.Threading.Tasks.Task OcrExtension_ManifestFields_AreReadAndValidated()
+        {
+            string zipPath = Path.Combine(_tempDir, "AutoShaoLu_OcrExtension.zip");
+            File.WriteAllBytes(zipPath, new byte[] { 1, 2, 3, 4 });
+            string manifestPath = Path.Combine(_tempDir, "update.json");
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(new UpdateManifest
+            {
+                Version = "0.8.1.2647",
+                OcrExtension = "AutoShaoLu_OcrExtension.zip",
+                OcrExtensionSha256 = UpdateService.ComputeSha256(zipPath),
+                OcrExtensionSize = 4
+            }), new UTF8Encoding(false));
+
+            OcrExtensionPackageInfo info = await UpdateService.GetOcrExtensionInfoAsync(null, manifestPath);
+
+            Assert.That(info.PackageFileName, Is.EqualTo("AutoShaoLu_OcrExtension.zip"));
+            Assert.That(info.PackagePath, Is.EqualTo(zipPath));
+            Assert.That(info.Size, Is.EqualTo(4));
+        }
+
+        [Test]
+        public async System.Threading.Tasks.Task OcrExtension_ManifestWithoutExtension_Throws()
+        {
+            string manifestPath = WriteManifest("0.8.1.2647");
+            bool threw = false;
+            try
+            {
+                await UpdateService.GetOcrExtensionInfoAsync(null, manifestPath);
+            }
+            catch (InvalidDataException)
+            {
+                threw = true;
+            }
+            Assert.That(threw, Is.True);
+        }
+
+        [Test]
+        public async System.Threading.Tasks.Task OcrExtension_Download_ReportsProgressAndVerifiesHash()
+        {
+            string sourceDir = Path.Combine(_tempDir, "src");
+            Directory.CreateDirectory(sourceDir);
+            File.WriteAllBytes(Path.Combine(sourceDir, "payload.bin"), new byte[700 * 1024]);
+            string zipPath = Path.Combine(_tempDir, "AutoShaoLu_OcrExtension.zip");
+            ZipFile.CreateFromDirectory(sourceDir, zipPath);
+            var info = new OcrExtensionPackageInfo
+            {
+                PackagePath = zipPath,
+                PackageFileName = Path.GetFileName(zipPath),
+                Sha256 = UpdateService.ComputeSha256(zipPath),
+                Size = new FileInfo(zipPath).Length
+            };
+
+            var reports = new ProgressCollector();
+            DownloadedOcrExtension downloaded = await UpdateService.DownloadOcrExtensionAsync(info, reports);
+            try
+            {
+                Assert.That(downloaded.ZipPath, Does.EndWith("AutoShaoLu_OcrExtension.zip"));
+                Assert.That(File.Exists(downloaded.ZipPath), Is.True);
+                Assert.That(downloaded.Sha256, Is.EqualTo(info.Sha256));
+                Assert.That(reports.Items, Has.Some.Matches<UpdateProgress>(p => p.Stage == UpdateProgressStage.Downloading && p.Percent > 0));
+                Assert.That(reports.Items, Has.Some.Matches<UpdateProgress>(p => p.Stage == UpdateProgressStage.Verifying));
+            }
+            finally
+            {
+                try { if (Directory.Exists(downloaded.WorkRoot)) Directory.Delete(downloaded.WorkRoot, true); } catch { }
+            }
+        }
+
         private sealed class ProgressCollector : IProgress<UpdateProgress>
         {
             private readonly object _gate = new object();

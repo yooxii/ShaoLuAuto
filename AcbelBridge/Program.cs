@@ -241,9 +241,9 @@ namespace AcbelBridge
                 {
                     case "--help":
                     case "-h":
-                        Console.Error.WriteLine("AcbelBridge [--console|--protocol] [--system legacy|mas] [--allow-write] [--dll <path>] [--call-timeout <seconds>] [--no-validate] [--allow-extra-fields] [--no-prepare-env] [--fac-code <code>] [--log|--no-log] [--version]");
+                        Console.Error.WriteLine("AcbelBridge [--console|--protocol] [--system legacy|mes] [--allow-write] [--dll <path>] [--call-timeout <seconds>] [--no-validate] [--allow-extra-fields] [--no-prepare-env] [--fac-code <code>] [--log|--no-log] [--version]");
                         Console.Error.WriteLine("  双击运行（或加 --console）＝控制台命令集；被主程序用管道拉起时自动走行协议。");
-                        Console.Error.WriteLine("  --system         目标系统：legacy=旧系统（默认），mas=新系统（MAS/MES）");
+                        Console.Error.WriteLine("  --system         目标系统：legacy=旧系统（默认），mes=新系统（MES）");
                         Console.Error.WriteLine("  --protocol      强制走行协议（stdin 管道 + Base64）");
                         Console.Error.WriteLine("  --allow-write   允许执行会写 MES 生产库的命令（控制台默认拒绝）");
                         return false;
@@ -270,10 +270,10 @@ namespace AcbelBridge
                         _dllOverride = Path.GetFullPath(args[++i]);
                         break;
                     case "--system":
-                        if (i + 1 >= args.Length) { Console.Error.WriteLine("--system 缺少参数（legacy|mas）"); return false; }
+                        if (i + 1 >= args.Length) { Console.Error.WriteLine("--system 缺少参数（legacy|mes）"); return false; }
                         if (!AcbelSystemRules.TryParseKey(args[++i], out _system))
                         {
-                            Console.Error.WriteLine("--system 只能是 legacy 或 mas");
+                            Console.Error.WriteLine("--system 只能是 legacy 或 mes");
                             return false;
                         }
                         break;
@@ -317,7 +317,7 @@ namespace AcbelBridge
             if (!string.IsNullOrWhiteSpace(explicitPath)) return Path.GetFullPath(explicitPath);
 
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string folder = system == AcbelSystem.Mas ? "Mas" : "Legacy";
+            string folder = system == AcbelSystem.Mes ? "Mes" : "Legacy";
             string path = Path.Combine(baseDir, "Acbel", folder, DefaultDllName);
             if (system == AcbelSystem.Legacy && !File.Exists(path))
             {

@@ -3,28 +3,28 @@ using System;
 namespace AcbelMes
 {
     /// <summary>
-    /// 上传 Acbel 数据的目标系统：旧系统（原版 APITECH / BDE）/ 新系统（MAS，EMESC 存储过程）。
+    /// 上传 Acbel 数据的目标系统：旧系统（原版 APITECH / BDE）/ 新系统（MES，EMESC 存储过程）。
     /// 两套原生 DLL 同名不同实现，因此运行期必须按系统分开桥接进程与数据库连接。
     /// </summary>
     public enum AcbelSystem
     {
         Legacy = 0,
-        Mas = 1,
+        Mes = 1,
     }
 
     /// <summary>两套系统共用的口径/解析规则（主程序与桥接进程链接同一份源码）。</summary>
     public static class AcbelSystemRules
     {
         public const string LegacyKey = "legacy";
-        public const string MasKey = "mas";
+        public const string MesKey = "mes";
         public const string LegacyDisplay = "旧系统（Acbel 原版）";
-        public const string MasDisplay = "新系统（MAS/MES）";
+        public const string MesDisplay = "新系统（MES）";
 
-        public static string ToKey(AcbelSystem system) => system == AcbelSystem.Mas ? MasKey : LegacyKey;
+        public static string ToKey(AcbelSystem system) => system == AcbelSystem.Mes ? MesKey : LegacyKey;
 
-        public static string ToDisplay(AcbelSystem system) => system == AcbelSystem.Mas ? MasDisplay : LegacyDisplay;
+        public static string ToDisplay(AcbelSystem system) => system == AcbelSystem.Mes ? MesDisplay : LegacyDisplay;
 
-        /// <summary>解析命令行键（legacy/mas）。</summary>
+        /// <summary>解析命令行键（legacy/mes）。</summary>
         public static bool TryParseKey(string text, out AcbelSystem system)
         {
             system = AcbelSystem.Legacy;
@@ -35,9 +35,9 @@ namespace AcbelMes
                 case "old":
                     system = AcbelSystem.Legacy;
                     return true;
-                case MasKey:
+                case MesKey:
                 case "new":
-                    system = AcbelSystem.Mas;
+                    system = AcbelSystem.Mes;
                     return true;
                 default:
                     return false;
@@ -67,20 +67,19 @@ namespace AcbelMes
                     system = AcbelSystem.Legacy;
                     return true;
                 case "新系统":
-                case "新系统（MAS/MES）":
+                case "新系统（MES）":
                 case "新":
-                case "MAS":
                 case "MES":
                 case "NEW":
                 case "EMESC":
                 case "2":
-                    system = AcbelSystem.Mas;
+                    system = AcbelSystem.Mes;
                     return true;
                 default:
                     string upper = value.ToUpperInvariant();
-                    if (upper.Contains("新系统") || upper.Contains("MAS") || upper.Contains("MES"))
+                    if (upper.Contains("新系统") || upper.Contains("MES"))
                     {
-                        system = AcbelSystem.Mas;
+                        system = AcbelSystem.Mes;
                         return true;
                     }
                     if (upper.Contains("旧系统") || upper.Contains("原系统") || upper.Contains("LEGACY") || upper.Contains("ACBEL"))
@@ -109,7 +108,7 @@ namespace AcbelMes
             if (string.IsNullOrWhiteSpace(dllResult)) return false;
             if (IsBusinessFail(dllResult) || IsRetryNeeded(dllResult)) return false;
             if (dllResult == "1" || string.Equals(dllResult, "database", StringComparison.OrdinalIgnoreCase)) return true;
-            return system == AcbelSystem.Mas;
+            return system == AcbelSystem.Mes;
         }
 
         /// <summary>取出 0 类别返回串里的错误码（兼容 0} 与 0{ 分隔）。</summary>

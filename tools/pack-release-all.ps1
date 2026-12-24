@@ -10,7 +10,7 @@
          （唯一版本来源；与 Properties\AssemblyInfo.cs 三处需一致，build-app.ps1 会校验）。
       2. 主体：tools\pack-release.ps1 -Zip
          → ShaoLu\bin\publish\AutoShaoLu_<版本>.zip
-（主程序 + AcbelBridge.exe / Acbel\Legacy 与 Acbel\Mas 两份 DLL；不含 OCR 运行时）
+（主程序 + AcbelBridge.exe / Acbel\Legacy 与 Acbel\Mes 两份 DLL；不含 OCR 运行时）
       3. 扩展：tools\pack-ocr-extension.ps1 -Zip
          → ShaoLu\bin\publish\AutoShaoLu_<版本>_OcrExtension.zip
          （解压得到 Ocr\ 与 安装说明.txt；装到 <程序目录>\extensions\Ocr）
@@ -146,7 +146,7 @@ if (-not $SkipMain) {
     $target = Join-Path $outDir (Split-Path -Leaf $mainZip)
     Copy-Item -LiteralPath $mainZip -Destination $target -Force
     Write-Host ("==> 主体包已复制：{0}" -f $target) -ForegroundColor Green
-    $null = $delivered.Add([pscustomobject]@{ Kind = '主体'; Path = $target; Note = '解压即用：ShaoLu.exe + AcbelBridge.exe + Acbel\Legacy|Mas 两份 DLL' })
+    $null = $delivered.Add([pscustomobject]@{ Kind = '主体'; Path = $target; Note = '解压即用：ShaoLu.exe + AcbelBridge.exe + Acbel\Legacy|Mes 两份 DLL' })
 }
 else {
     Write-Host '==> 跳过主体包（-SkipMain）' -ForegroundColor Yellow
@@ -182,7 +182,7 @@ $null = $lines.Add('    两者版本号必须一致，请成对分发。')
 $null = $lines.Add('')
 $null = $lines.Add('二、安装')
 $null = $lines.Add('    1) 主体包解压到任意目录，双击 ShaoLu.exe 运行。')
-$null = $lines.Add('       AcbelBridge.exe 与 Acbel\Legacy、Acbel\Mas 下的 Acbel_Chroma_Test.dll 必须和 ShaoLu.exe 一起保留（MES 上传用）。')
+$null = $lines.Add('       AcbelBridge.exe 与 Acbel\Legacy、Acbel\Mes 下的 Acbel_Chroma_Test.dll 必须和 ShaoLu.exe 一起保留（MES 上传用）。')
 $null = $lines.Add('    2) 需要 OCR 时，把扩展包解压出的 Ocr 文件夹整个放到：')
 $null = $lines.Add('           <程序目录>\extensions\Ocr\')
 $null = $lines.Add('       启动后在「帮助 → 日志」里看到 "OCR extension loaded" 即生效。')

@@ -21,6 +21,9 @@ namespace ShaoLu.Services
         public long Size { get; set; }
         public string PublishedAt { get; set; } = string.Empty;
         public string Notes { get; set; } = string.Empty;
+        public string OcrExtension { get; set; } = string.Empty;
+        public string OcrExtensionSha256 { get; set; } = string.Empty;
+        public long OcrExtensionSize { get; set; }
     }
 
     public sealed class UpdateInfo
@@ -59,6 +62,21 @@ namespace ShaoLu.Services
         public string WorkRoot { get; set; } = string.Empty;
         public string ExtractedRoot { get; set; } = string.Empty;
         public string PackagePath { get; set; } = string.Empty;
+        public string Sha256 { get; set; } = string.Empty;
+    }
+
+    public sealed class OcrExtensionPackageInfo
+    {
+        public string PackagePath { get; set; } = string.Empty;
+        public string PackageFileName { get; set; } = string.Empty;
+        public string Sha256 { get; set; } = string.Empty;
+        public long Size { get; set; }
+    }
+
+    public sealed class DownloadedOcrExtension
+    {
+        public string ZipPath { get; set; } = string.Empty;
+        public string WorkRoot { get; set; } = string.Empty;
         public string Sha256 { get; set; } = string.Empty;
     }
 
@@ -151,6 +169,105 @@ namespace ShaoLu.Services
                 GetCurrentVersion(),
                 settings?.Update ?? new UpdateSettingsModel(),
                 manual).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// 读取清单中的 OCR 扩展包信息（extensions\\Ocr 的下载地址固定在同一共享目录）。
+        /// </summary>
+        public static async Task<OcrExtensionPackageInfo> GetOcrExtensionInfoAsync(AppSettings settings, string manifestOverride = null)
+        {
+            string manifestPath = string.IsNullOrWhiteSpace(manifestOverride)
+                ? ResolveManifestPath(settings)
+                : manifestOverride;
+            if (string.IsNullOrWhiteSpace(manifestPath))
+                throw new InvalidOperationException("未配置更新清单路径。");
+
+            string json = await Task.Run(() => File.ReadAllText(manifestPath, Encoding.UTF8)).ConfigureAwait(false);
+            var manifest = JsonSerializer.Deserialize<UpdateManifest>(json, JsonOptions);
+            if (manifest == null)
+                throw new InvalidDataException("update.json 内容为空或格式不正确。");
+
+            string fileName = Path.GetFileName(manifest.OcrExtension);
+            if (string.IsNullOrWhiteSpace(fileName) ||
+                !string.Equals(fileName, manifest.OcrExtension, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("update.json 未提供有效的 OCR 扩展包（ocrExtension）。");
+            }
+
+            string manifestDir = Path.GetDirectoryName(Path.GetFullPath(manifestPath));
+            string packagePath = Path.Combine(manifestDir, fileName);
+            if (!File.Exists(packagePath))
+                throw new FileNotFoundException("更新清单指向的 OCR 扩展包不存在：" + packagePath, packagePath);
+
+            return new OcrExtensionPackageInfo
+            {
+                PackagePath = packagePath,
+                PackageFileName = fileName,
+                Sha256 = (manifest.OcrExtensionSha256 ?? string.Empty).Trim(),
+                Size = manifest.OcrExtensionSize
+            };
+        }
+
+        /// <summary>
+        /// 将 OCR 扩展包从共享目录复制到临时目录，校验大小与 SHA256，并上报下载进度。
+        /// 调用方安装完成后需删除返回对象的 WorkRoot。
+        /// </summary>
+        public static async Task<DownloadedOcrExtension> DownloadOcrExtensionAsync(
+            OcrExtensionPackageInfo info,
+            IProgress<UpdateProgress> progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (info == null) throw new ArgumentNullException(nameof(info));
+            if (string.IsNullOrWhiteSpace(info.PackagePath) || !File.Exists(info.PackagePath))
+                throw new FileNotFoundException("找不到 OCR 扩展包：" + info.PackagePath, info.PackagePath);
+
+            string workRoot = Path.Combine(
+                Path.GetTempPath(),
+                "AutoShaoLuOcrDownload",
+                Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(workRoot);
+            string localZip = Path.Combine(workRoot, info.PackageFileName);
+            try
+            {
+                progress?.Report(new UpdateProgress
+                {
+                    Stage = UpdateProgressStage.Downloading,
+                    BytesDone = 0,
+                    TotalBytes = info.Size > 0 ? info.Size : new FileInfo(info.PackagePath).Length
+                });
+                await CopyFileAsync(info.PackagePath, localZip, cancellationToken, progress).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                progress?.Report(new UpdateProgress
+                {
+                    Stage = UpdateProgressStage.Verifying,
+                    BytesDone = new FileInfo(localZip).Length,
+                    TotalBytes = new FileInfo(localZip).Length
+                });
+
+                var localFile = new FileInfo(localZip);
+                if (info.Size > 0 && localFile.Length != info.Size)
+                    throw new InvalidDataException($"OCR 扩展包大小不一致（清单 {info.Size} 字节，实际 {localFile.Length} 字节）。");
+
+                string actualHash = ComputeSha256(localZip);
+                if (!string.IsNullOrWhiteSpace(info.Sha256) &&
+                    !string.Equals(actualHash, info.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException($"OCR 扩展包 SHA256 校验失败（实际 {actualHash}）。");
+                }
+
+                return new DownloadedOcrExtension
+                {
+                    ZipPath = localZip,
+                    WorkRoot = workRoot,
+                    Sha256 = actualHash
+                };
+            }
+            catch
+            {
+                TryDeleteDirectory(workRoot);
+                throw;
+            }
         }
 
         internal static async Task<UpdateCheckResult> CheckManifestAsync(

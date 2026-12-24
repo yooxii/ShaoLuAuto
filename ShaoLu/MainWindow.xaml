@@ -136,6 +136,7 @@
             <MenuItem x:Name="ExtensionMenu" Header="{lex:Loc ExtensionMenu}">
                 <MenuItem x:Name="ExtStatus" Header="{lex:Loc Ext_StatusMissing}" IsEnabled="False"/>
                 <Separator/>
+                <MenuItem x:Name="ExtDownloadOcr" Header="{lex:Loc Ext_DownloadOcr}" Click="ExtDownloadOcr_Click"/>
                 <MenuItem x:Name="ExtInstallFromZip" Header="{lex:Loc Ext_InstallFromZip}" Click="ExtInstall_Click" Tag="zip"/>
                 <MenuItem x:Name="ExtInstallFromFolder" Header="{lex:Loc Ext_InstallFromFolder}" Click="ExtInstall_Click" Tag="folder"/>
                 <Separator/>

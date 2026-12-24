@@ -487,7 +487,7 @@
     <value>User Input field "{0}" is empty or has not been filled in</value>
   </data>
   <data name="AcbelUploadSystemInvalid" xml:space="preserve">
-    <value>User Input field "{0}" has unrecognized target system "{1}" (use Legacy or MAS)</value>
+    <value>User Input field "{0}" has unrecognized target system "{1}" (use Legacy or MES)</value>
   </data>
   <data name="AcbelFailUploadSystem" xml:space="preserve">
     <value>Invalid target system</value>
@@ -2921,5 +2921,26 @@ Restart the application now to finish updating?</value>
   </data>
   <data name="Update_BtnRestartLater" xml:space="preserve">
     <value>Restart later</value>
+  </data>
+  <data name="Ext_DownloadOcr" xml:space="preserve">
+    <value>Download OCR extension</value>
+  </data>
+  <data name="Ext_DownloadTitle" xml:space="preserve">
+    <value>Download OCR Extension</value>
+  </data>
+  <data name="Ext_Downloading" xml:space="preserve">
+    <value>Downloading OCR extension…</value>
+  </data>
+  <data name="Ext_DownloadVerifying" xml:space="preserve">
+    <value>Verifying OCR extension package…</value>
+  </data>
+  <data name="Ext_DownloadDone" xml:space="preserve">
+    <value>OCR extension downloaded</value>
+  </data>
+  <data name="Ext_DownloadDoneDetail" xml:space="preserve">
+    <value>Download and verification complete, installing…</value>
+  </data>
+  <data name="Ext_DownloadFailed" xml:space="preserve">
+    <value>Failed to download OCR extension: {0}</value>
   </data>
 </root>

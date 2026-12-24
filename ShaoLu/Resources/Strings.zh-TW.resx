@@ -2931,4 +2931,25 @@
   <data name="Update_BtnRestartLater" xml:space="preserve">
     <value>稍後重新啟動</value>
   </data>
+  <data name="Ext_DownloadOcr" xml:space="preserve">
+    <value>下載 OCR 擴充</value>
+  </data>
+  <data name="Ext_DownloadTitle" xml:space="preserve">
+    <value>下載 OCR 擴充</value>
+  </data>
+  <data name="Ext_Downloading" xml:space="preserve">
+    <value>正在下載 OCR 擴充…</value>
+  </data>
+  <data name="Ext_DownloadVerifying" xml:space="preserve">
+    <value>正在校驗 OCR 擴充包完整性…</value>
+  </data>
+  <data name="Ext_DownloadDone" xml:space="preserve">
+    <value>OCR 擴充下載完成</value>
+  </data>
+  <data name="Ext_DownloadDoneDetail" xml:space="preserve">
+    <value>下載與校驗完成，正在安裝…</value>
+  </data>
+  <data name="Ext_DownloadFailed" xml:space="preserve">
+    <value>下載 OCR 擴充失敗：{0}</value>
+  </data>
 </root>

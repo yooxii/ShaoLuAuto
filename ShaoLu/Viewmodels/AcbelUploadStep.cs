@@ -694,7 +694,7 @@ namespace ShaoLu.Viewmodels.AutomationStep
         public IReadOnlyList<AcbelSystemOption> UploadSystemOptions { get; } = new List<AcbelSystemOption>
         {
             new AcbelSystemOption { Value = AcbelSystem.Legacy, Display = AcbelSystemRules.LegacyDisplay },
-            new AcbelSystemOption { Value = AcbelSystem.Mas, Display = AcbelSystemRules.MasDisplay }
+            new AcbelSystemOption { Value = AcbelSystem.Mes, Display = AcbelSystemRules.MesDisplay }
         };
 
         /// <summary>上传系统来源可选项：固定选择 + 当前工程中所有「用户输入」字段。</summary>

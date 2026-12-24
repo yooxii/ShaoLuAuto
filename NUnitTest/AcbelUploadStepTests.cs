@@ -1014,7 +1014,7 @@ namespace NUnitTest
             step.UploadSystemRefFieldName = "上传系统";
             StepExecutionContext.Instance.SetUserInput(inputUid, new[]
             {
-                new UserInputField { Name = "上传系统", Value = "新系统（MAS/MES）" }
+                new UserInputField { Name = "上传系统", Value = "新系统（MES）" }
             });
             _fake.OpenResult = Ok("PC_CALL_DB_OPEN_OK");
             _fake.EnqueueInsert(Ok("1"));
@@ -1022,7 +1022,7 @@ namespace NUnitTest
             Assert.That(step.RunAsync().GetAwaiter().GetResult(), Is.True, step.ErrorMessage);
             Assert.That(_fake.OpenCount, Is.EqualTo(1));
             Assert.That(_fake.InsertCount, Is.EqualTo(1));
-            Assert.That(step.LastUploadDetail, Does.Contain("上传系统=新系统（MAS/MES）"));
+            Assert.That(step.LastUploadDetail, Does.Contain("上传系统=新系统（MES）"));
         }
 
         [Test]

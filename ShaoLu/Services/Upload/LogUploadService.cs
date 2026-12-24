@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Text;
@@ -17,6 +18,7 @@ namespace ShaoLu.Services.Upload
     {
         public string OutboxPath { get; set; } = UploadOutbox.DefaultPath;
         public string ProgramLogDirectory { get; set; } = ProgramLogService.LogDirectory;
+        public string DebugLogDirectory { get; set; } = DebugLogService.LogDirectory;
         public string ExecutionLogDatabasePath { get; set; } = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "AutoShaoLu", "execution_log.db");
@@ -29,6 +31,8 @@ namespace ShaoLu.Services.Upload
         public long MaxPendingBytes { get; set; } = UploadOutbox.DefaultMaxPendingBytes;
         public int MaxRecordsPerBatch { get; set; } = 500;
         public long MaxRawBytesPerBatch { get; set; } = 512 * 1024;
+        public long MaxAttachmentBytes { get; set; } = ScreenshotCollector.DefaultMaxBytes;
+        public TimeSpan AttachmentIdleWindow { get; set; } = TimeSpan.FromSeconds(5);
     }
 
     public sealed class UploadConnectionTestResult
@@ -246,6 +250,28 @@ namespace ShaoLu.Services.Upload
 
             try
             {
+                new DebugLogCollector(outbox, _options.DebugLogDirectory).Collect();
+            }
+            catch (Exception ex)
+            {
+                UploadDiagnostics.Write("采集调试日志失败：" + ex.Message);
+            }
+
+            ScreenshotCollector screenshotCollector = null;
+            var screenshots = new List<PendingScreenshot>();
+            try
+            {
+                screenshotCollector = new ScreenshotCollector(outbox, _options.DebugLogDirectory,
+                    _options.AttachmentIdleWindow, _options.MaxAttachmentBytes);
+                screenshots = screenshotCollector.GetPending();
+            }
+            catch (Exception ex)
+            {
+                UploadDiagnostics.Write("扫描调试截图失败：" + ex.Message);
+            }
+
+            try
+            {
                 outbox.PruneRejected(DateTime.UtcNow.AddDays(-7));
                 int dropped = outbox.TrimToLimit(_options.MaxPendingBytes);
                 if (dropped > 0)
@@ -254,6 +280,28 @@ namespace ShaoLu.Services.Upload
             catch (Exception ex)
             {
                 UploadDiagnostics.Write("整理待发队列失败：" + ex.Message);
+            }
+
+            // 截图先传附件本体，成功后再把引用它的 debug-log 记录放进待发队列，由下面同一轮批次发送。
+            foreach (var screenshot in screenshots)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    UploadFileResponse uploaded = await _client.UploadFileAsync(baseUri, settings.ApiKey,
+                        screenshot.FullPath, screenshot.Sha256, screenshot.FileName, cancellationToken)
+                        .ConfigureAwait(false);
+                    string fileId = string.IsNullOrWhiteSpace(uploaded.FileId) ? screenshot.Sha256 : uploaded.FileId;
+                    outbox.Enqueue(BuildScreenshotRecord(screenshot, fileId));
+                    screenshotCollector.MarkUploaded(screenshot);
+                }
+                catch (UploadHttpException ex) when (ex.StatusCode == HttpStatusCode.BadRequest ||
+                                                      ex.StatusCode == (HttpStatusCode)413)
+                {
+                    // 单张截图被拒不影响其它数据：过大或摘要不一致时跳过这份内容，记录改动后会重新尝试。
+                    screenshotCollector.MarkSkipped(screenshot, ex.ErrorCode ?? ex.Message);
+                    UploadDiagnostics.Write("服务端拒绝截图 " + screenshot.FileName + "，已跳过：" + ex.Message);
+                }
             }
 
             int delivered = 0;
@@ -334,6 +382,40 @@ namespace ShaoLu.Services.Upload
                 Level = record.Level,
                 Payload = document.RootElement.Clone(),
             };
+        }
+
+        private static OutboxRecord BuildScreenshotRecord(PendingScreenshot screenshot, string fileId)
+        {
+            var payload = new Dictionary<string, object>
+            {
+                ["kind"] = "screenshot",
+                ["file"] = screenshot.FileName,
+                ["name"] = screenshot.FileName,
+                ["fileId"] = fileId,
+                ["sha256"] = screenshot.Sha256,
+                ["size"] = screenshot.Size,
+                ["capturedAt"] = screenshot.OccurredAt,
+            };
+
+            string identity = screenshot.FileName + "|" + screenshot.Sha256;
+            return new OutboxRecord
+            {
+                EventId = "dl-shot-" + ShortHash(identity),
+                Type = "debug-log",
+                OccurredAt = screenshot.OccurredAt,
+                Level = "Info",
+                PayloadJson = JsonSerializer.Serialize(payload, UploadJson.Options),
+            };
+        }
+
+        private static string ShortHash(string text)
+        {
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(text));
+            var sb = new StringBuilder(32);
+            for (int i = 0; i < 16; i++)
+                sb.Append(hash[i].ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
+            return sb.ToString();
         }
 
         private static string GetAppVersion()

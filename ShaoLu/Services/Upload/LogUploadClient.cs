@@ -62,6 +62,13 @@ namespace ShaoLu.Services.Upload
         [JsonPropertyName("serverTime")] public string ServerTime { get; set; }
     }
 
+    public sealed class UploadFileResponse
+    {
+        [JsonPropertyName("fileId")] public string FileId { get; set; }
+        [JsonPropertyName("existed")] public bool Existed { get; set; }
+        [JsonPropertyName("size")] public long Size { get; set; }
+    }
+
     /// <summary>服务器返回了非成功 HTTP 状态。</summary>
     public sealed class UploadHttpException : Exception
     {
@@ -165,12 +172,13 @@ namespace ShaoLu.Services.Upload
     }
 
     /// <summary>
-    /// ShaoLuServer 上传协议 v1 的 HTTP 客户端（ingest / whoami）。
+    /// ShaoLuServer 上传协议 v1 的 HTTP 客户端（ingest / whoami / 附件）。
     /// 始终正常校验证书；不提供跳过证书校验的开关。API Key 只放请求头、不进 URL 和日志。
     /// </summary>
     public sealed class LogUploadClient : IDisposable
     {
         private readonly HttpClient _http;
+        private readonly HttpClient _fileHttp;
 
         public LogUploadClient(HttpMessageHandler handler = null, TimeSpan? timeout = null)
         {
@@ -182,9 +190,14 @@ namespace ShaoLu.Services.Upload
                     AllowAutoRedirect = false,
                 };
             }
-            _http = new HttpClient(handler, disposeHandler: true)
+            _http = new HttpClient(handler, disposeHandler: false)
             {
                 Timeout = timeout ?? TimeSpan.FromSeconds(30),
+            };
+            // 截图等附件比日志批次大得多，单独给更宽的超时；仍受调用方取消令牌约束。
+            _fileHttp = new HttpClient(handler, disposeHandler: true)
+            {
+                Timeout = timeout ?? TimeSpan.FromMinutes(2),
             };
         }
 
@@ -258,6 +271,52 @@ namespace ShaoLu.Services.Upload
             }
         }
 
+        /// <summary>
+        /// 上传附件原始字节到 PUT /api/v1/files/{sha256}。sha256 是内容摘要（小写十六进制），
+        /// 服务端会边收边算并校验；同一内容重复上传返回 existed=true。
+        /// </summary>
+        public async Task<UploadFileResponse> UploadFileAsync(Uri baseUri, string apiKey, string filePath,
+            string sha256, string fileName, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+                throw new FileNotFoundException("找不到要上传的附件。", filePath);
+            if (string.IsNullOrEmpty(sha256) || sha256.Length != 64)
+                throw new ArgumentException("附件 sha256 必须是 64 位十六进制字符串。", nameof(sha256));
+
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete, 81920, useAsync: true);
+            using var request = new HttpRequestMessage(HttpMethod.Put,
+                Endpoint(baseUri, "/api/v1/files/" + sha256.ToLowerInvariant()));
+            request.Content = new StreamContent(stream);
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            request.Headers.TryAddWithoutValidation("X-Api-Key", apiKey);
+            if (!string.IsNullOrEmpty(fileName))
+            {
+                // 先 URL 编码，保证请求头里只有 ASCII；服务端解码后只作展示用。
+                request.Headers.TryAddWithoutValidation("X-File-Name", Uri.EscapeDataString(fileName));
+            }
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+            using var response = await _fileHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken).ConfigureAwait(false);
+            string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                throw BuildHttpException(response.StatusCode, body);
+
+            UploadFileResponse parsed;
+            try
+            {
+                parsed = JsonSerializer.Deserialize<UploadFileResponse>(body, UploadJson.ResponseOptions);
+            }
+            catch (JsonException ex)
+            {
+                throw new InvalidDataException("服务器响应不是合法的附件上传结果 JSON：" + ex.Message, ex);
+            }
+            if (parsed == null || string.IsNullOrWhiteSpace(parsed.FileId))
+                throw new InvalidDataException("服务器响应里没有附件标识。");
+            return parsed;
+        }
+
         private static Uri Endpoint(Uri baseUri, string path)
         {
             if (baseUri == null) throw new ArgumentNullException(nameof(baseUri));
@@ -294,6 +353,7 @@ namespace ShaoLu.Services.Upload
         public void Dispose()
         {
             _http.Dispose();
+            _fileHttp.Dispose();
         }
     }
 }

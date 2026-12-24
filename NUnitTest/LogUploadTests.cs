@@ -339,6 +339,7 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
             {
                 OutboxPath = Path.Combine(_tempDir, "outbox.db"),
                 ProgramLogDirectory = logDir,
+                DebugLogDirectory = Path.Combine(_tempDir, "debug"),
                 ExecutionLogDatabasePath = Path.Combine(_tempDir, "no-execution.db"),
                 SettingsProvider = () => new UploadSettingsModel
                 {
@@ -386,6 +387,7 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
             {
                 OutboxPath = Path.Combine(_tempDir, "outbox.db"),
                 ProgramLogDirectory = Path.Combine(_tempDir, "no-logs"),
+                DebugLogDirectory = Path.Combine(_tempDir, "no-debug"),
                 ExecutionLogDatabasePath = Path.Combine(_tempDir, "no-execution.db"),
                 SettingsProvider = () => new UploadSettingsModel
                 {
@@ -409,6 +411,236 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
                 Assert.That(outbox.CountPending(), Is.EqualTo(0));
         }
 
+        [Test]
+        public void 调试日志_按行增量采集且不重复()
+        {
+            string debugDir = Path.Combine(_tempDir, "debug");
+            Directory.CreateDirectory(debugDir);
+            string file = Path.Combine(debugDir, "debug_20261224_100000_000.log");
+            File.WriteAllText(file,
+                "==================================================" + Environment.NewLine +
+                "AutoShaoLu 调试记录" + Environment.NewLine +
+                "半行还没写完",
+                new UTF8Encoding(false));
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-1));
+
+            using var outbox = NewOutbox();
+            var collector = new DebugLogCollector(outbox, debugDir);
+            Assert.That(collector.Collect(), Is.EqualTo(2), "只采集已换行结束的完整行");
+            Assert.That(collector.Collect(), Is.EqualTo(0));
+
+            File.AppendAllText(file, " 补完" + Environment.NewLine + "[10:00:00.123] ▶ 下一步" + Environment.NewLine,
+                new UTF8Encoding(false));
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-1));
+            Assert.That(collector.Collect(), Is.EqualTo(2), "文件仍在运行时也能采集新增的完整行");
+
+            var pending = outbox.GetPending(10);
+            Assert.That(pending.Count, Is.EqualTo(4));
+            Assert.That(pending.All(r => r.Type == "debug-log"), Is.True);
+            Assert.That(pending.All(r => !string.IsNullOrEmpty(r.OccurredAt)), Is.True);
+            using (var doc = JsonDocument.Parse(pending[0].PayloadJson))
+            {
+                Assert.That(doc.RootElement.GetProperty("kind").GetString(), Is.EqualTo("line"));
+                Assert.That(doc.RootElement.GetProperty("file").GetString(),
+                    Is.EqualTo("debug_20261224_100000_000.log"));
+                Assert.That(doc.RootElement.GetProperty("lineNumber").GetInt64(), Is.EqualTo(1));
+            }
+            using (var doc = JsonDocument.Parse(pending[2].PayloadJson))
+            {
+                Assert.That(doc.RootElement.GetProperty("line").GetString(), Does.EndWith("半行还没写完 补完"));
+            }
+            Assert.That(collector.Collect(), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void 调试截图_刚写完的文件先等空闲_上传后记住内容()
+        {
+            string debugDir = Path.Combine(_tempDir, "debug");
+            Directory.CreateDirectory(debugDir);
+            string file = Path.Combine(debugDir, "screen_20261224_100000_000.png");
+            byte[] bytes ={ 0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4 };
+            File.WriteAllBytes(file, bytes);
+
+            using var outbox = NewOutbox();
+            var collector = new ScreenshotCollector(outbox, debugDir, TimeSpan.FromSeconds(5));
+            Assert.That(collector.GetPending(), Is.Empty, "刚写入的截图可能还在保存");
+
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-1));
+            var pending = collector.GetPending();
+            Assert.That(pending.Count, Is.EqualTo(1));
+            Assert.That(pending[0].Sha256, Is.EqualTo(Sha256Hex(bytes)));
+            Assert.That(pending[0].Size, Is.EqualTo(bytes.Length));
+
+            collector.MarkUploaded(pending[0]);
+            Assert.That(collector.GetPending(), Is.Empty, "同一内容不应重复上传");
+
+            File.WriteAllBytes(file, bytes.Concat(new byte[] { 9 }).ToArray());
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-1));
+            Assert.That(collector.GetPending().Count, Is.EqualTo(1), "内容变了要重新上传");
+        }
+
+        [Test]
+        public async Task 上传服务_调试日志与截图附件一并送达()
+        {
+            string debugDir = Path.Combine(_tempDir, "debug");
+            Directory.CreateDirectory(debugDir);
+            string debugLog = Path.Combine(debugDir, "debug_20261224_100000_000.log");
+            File.WriteAllText(debugLog, "第一行" + Environment.NewLine + "第二行" + Environment.NewLine,
+                new UTF8Encoding(false));
+            File.SetLastWriteTimeUtc(debugLog, DateTime.UtcNow.AddMinutes(-1));
+            byte[] png ={ 0x89, 0x50, 0x4E, 0x47, 9, 8, 7, 6, 5 };
+            string screenshot = Path.Combine(debugDir, "screen_20261224_100001_000.png");
+            File.WriteAllBytes(screenshot, png);
+            File.SetLastWriteTimeUtc(screenshot, DateTime.UtcNow.AddMinutes(-1));
+            string sha = Sha256Hex(png);
+
+            var handler = new FakeHandler((request, body) =>
+            {
+                if (request.Method == HttpMethod.Put)
+                    return JsonResponse(HttpStatusCode.OK,
+                        "{\"fileId\":\"" + sha + "\",\"existed\":false,\"size\":" + png.Length + "}");
+                return AcceptAllResponse(body);
+            });
+            var options = new UploadServiceOptions
+            {
+                OutboxPath = Path.Combine(_tempDir, "outbox.db"),
+                ProgramLogDirectory = Path.Combine(_tempDir, "no-logs"),
+                DebugLogDirectory = debugDir,
+                ExecutionLogDatabasePath = Path.Combine(_tempDir, "no-execution.db"),
+                SettingsProvider = () => new UploadSettingsModel
+                {
+                    Enabled = true, ServerUrl = "https://server.example:18443", DeviceId = "dev-1", ApiKey = "secret-key",
+                },
+                HttpMessageHandler = handler,
+            };
+            using var service = new LogUploadService(options);
+
+            int delivered = await service.ProcessOnceAsync();
+            Assert.That(delivered, Is.EqualTo(3), "2 条调试日志 + 1 条截图引用记录");
+
+            var put = handler.Requests.Single(r => r.Method == HttpMethod.Put);
+            Assert.That(put.Uri.AbsoluteUri, Is.EqualTo("https://server.example:18443/api/v1/files/" + sha));
+            Assert.That(put.ApiKey, Is.EqualTo("secret-key"));
+            Assert.That(put.FileNameHeader, Is.EqualTo(Uri.EscapeDataString("screen_20261224_100001_000.png")));
+            Assert.That(put.Body, Is.EqualTo(png));
+
+            var post = handler.Requests.Single(r => r.Method == HttpMethod.Post);
+            using (var doc = JsonDocument.Parse(Decompress(post.Body)))
+            {
+                var records = doc.RootElement.GetProperty("records").EnumerateArray().ToList();
+                Assert.That(records.Count, Is.EqualTo(3));
+                Assert.That(records.All(r => r.GetProperty("type").GetString() == "debug-log"), Is.True);
+                var shot = records.Single(r => r.GetProperty("payload").GetProperty("kind").GetString() == "screenshot");
+                Assert.That(shot.GetProperty("payload").GetProperty("fileId").GetString(), Is.EqualTo(sha));
+                Assert.That(shot.GetProperty("payload").GetProperty("name").GetString(),
+                    Is.EqualTo("screen_20261224_100001_000.png"));
+                Assert.That(shot.GetProperty("payload").GetProperty("size").GetInt64(), Is.EqualTo(png.Length));
+            }
+
+            using (var outbox = new UploadOutbox(options.OutboxPath))
+                Assert.That(outbox.CountPending(), Is.EqualTo(0));
+
+            int requestsBefore = handler.Requests.Count;
+            Assert.That(await service.ProcessOnceAsync(), Is.EqualTo(0));
+            Assert.That(handler.Requests.Count, Is.EqualTo(requestsBefore), "已送达的日志和截图不应重复上传");
+        }
+
+        [Test]
+        public async Task 上传服务_单张截图被服务端拒绝后跳过且不阻塞后续()
+        {
+            string debugDir = Path.Combine(_tempDir, "debug");
+            Directory.CreateDirectory(debugDir);
+            string screenshot = Path.Combine(debugDir, "screen_20261224_100001_000.png");
+            File.WriteAllBytes(screenshot, new byte[] { 1, 2, 3, 4 });
+            File.SetLastWriteTimeUtc(screenshot, DateTime.UtcNow.AddMinutes(-1));
+
+            var handler = new FakeHandler((request, body) =>
+            {
+                if (request.Method == HttpMethod.Put)
+                    return JsonResponse((HttpStatusCode)413,
+                        "{\"error\":\"payload_too_large\",\"message\":\"文件太大\"}");
+                return AcceptAllResponse(body);
+            });
+            var options = new UploadServiceOptions
+            {
+                OutboxPath = Path.Combine(_tempDir, "outbox.db"),
+                ProgramLogDirectory = Path.Combine(_tempDir, "no-logs"),
+                DebugLogDirectory = debugDir,
+                ExecutionLogDatabasePath = Path.Combine(_tempDir, "no-execution.db"),
+                SettingsProvider = () => new UploadSettingsModel
+                {
+                    Enabled = true, ServerUrl = "https://server.example:18443", DeviceId = "dev-1", ApiKey = "secret-key",
+                },
+                HttpMessageHandler = handler,
+            };
+            using var service = new LogUploadService(options);
+
+            Assert.That(await service.ProcessOnceAsync(), Is.EqualTo(0));
+            Assert.That(handler.Requests.Count, Is.EqualTo(1));
+            Assert.That(await service.ProcessOnceAsync(), Is.EqualTo(0));
+            Assert.That(handler.Requests.Count, Is.EqualTo(1), "被拒绝的同一份截图内容不应无限重试");
+        }
+
+        [Test]
+        public async Task 上传服务_截图上传断网时不丢_恢复后补传()
+        {
+            string debugDir = Path.Combine(_tempDir, "debug");
+            Directory.CreateDirectory(debugDir);
+            byte[] png ={ 0x89, 0x50, 0x4E, 0x47, 1, 1, 1 };
+            string screenshot = Path.Combine(debugDir, "screen_20261224_100002_000.png");
+            File.WriteAllBytes(screenshot, png);
+            File.SetLastWriteTimeUtc(screenshot, DateTime.UtcNow.AddMinutes(-1));
+            string sha = Sha256Hex(png);
+            bool online = false;
+            var handler = new FakeHandler((request, body) =>
+            {
+                if (!online) throw new HttpRequestException("模拟断网");
+                if (request.Method == HttpMethod.Put)
+                    return JsonResponse(HttpStatusCode.OK,
+                        "{\"fileId\":\"" + sha + "\",\"existed\":false,\"size\":" + png.Length + "}");
+                return AcceptAllResponse(body);
+            });
+            var options = new UploadServiceOptions
+            {
+                OutboxPath = Path.Combine(_tempDir, "outbox.db"),
+                ProgramLogDirectory = Path.Combine(_tempDir, "no-logs"),
+                DebugLogDirectory = debugDir,
+                ExecutionLogDatabasePath = Path.Combine(_tempDir, "no-execution.db"),
+                SettingsProvider = () => new UploadSettingsModel
+                {
+                    Enabled = true, ServerUrl = "https://server.example:18443", DeviceId = "dev-1", ApiKey = "secret-key",
+                },
+                HttpMessageHandler = handler,
+            };
+            using var service = new LogUploadService(options);
+
+            AsyncTestDelegate offlineAct = () => service.ProcessOnceAsync();
+            Assert.ThrowsAsync<HttpRequestException>(offlineAct);
+            using (var outbox = new UploadOutbox(options.OutboxPath))
+                Assert.That(outbox.CountPending(), Is.EqualTo(0), "附件还没传成功，不应先入队引用记录");
+
+            online = true;
+            Assert.That(await service.ProcessOnceAsync(), Is.EqualTo(1));
+            Assert.That(handler.Requests.Count(r => r.Method == HttpMethod.Put), Is.EqualTo(2));
+            Assert.That(handler.Requests.Count(r => r.Method == HttpMethod.Post), Is.EqualTo(1));
+        }
+
+        private static string Sha256Hex(byte[] data)
+        {
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            return string.Concat(sha.ComputeHash(data).Select(b => b.ToString("x2")));
+        }
+
+        private static HttpResponseMessage AcceptAllResponse(byte[] gzipBody)
+        {
+            using var doc = JsonDocument.Parse(Decompress(gzipBody));
+            var results = doc.RootElement.GetProperty("records").EnumerateArray()
+                .Select(r => "{\"eventId\":\"" + r.GetProperty("eventId").GetString() + "\",\"status\":\"accepted\"}")
+                .ToList();
+            return JsonResponse(HttpStatusCode.OK,
+                "{\"batchId\":\"b\",\"results\":[" + string.Join(",", results) + "]}");
+        }
+
         private static HttpResponseMessage JsonResponse(HttpStatusCode status, string json)
             => new HttpResponseMessage(status)
             {
@@ -429,6 +661,7 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
             public Uri Uri { get; set; }
             public string ApiKey { get; set; }
             public string ContentEncoding { get; set; }
+            public string FileNameHeader { get; set; }
             public byte[] Body { get; set; }
         }
 
@@ -448,12 +681,14 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
             {
                 byte[] body = request.Content == null ? Array.Empty<byte>() : await request.Content.ReadAsByteArrayAsync();
                 request.Headers.TryGetValues("X-Api-Key", out var keys);
+                request.Headers.TryGetValues("X-File-Name", out var fileNames);
                 Requests.Add(new CapturedRequest
                 {
                     Method = request.Method,
                     Uri = request.RequestUri,
                     ApiKey = keys?.FirstOrDefault(),
                     ContentEncoding = request.Content?.Headers.ContentEncoding.FirstOrDefault(),
+                    FileNameHeader = fileNames?.FirstOrDefault(),
                     Body = body,
                 });
                 return _responder(request, body);

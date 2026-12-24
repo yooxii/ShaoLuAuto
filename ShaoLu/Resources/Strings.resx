@@ -2983,6 +2983,6 @@ Restart the application now to finish updating?</value>
     <value>The API Key belongs to device "{0}", which does not match the Device ID "{1}".</value>
   </data>
   <data name="Settings_UploadScopeHint" xml:space="preserve">
-    <value>When enabled, program logs, execution records and crash information are uploaded in the background. If the network or server is unavailable, records wait in a local outbox and are retried automatically; upload failures never block normal work.</value>
+    <value>When enabled, program logs, execution records, crash information, and the debug logs and screenshots produced in debug mode are uploaded in the background. If the network or server is unavailable, records wait in a local outbox and are retried automatically; upload failures never block normal work.</value>
   </data>
 </root>

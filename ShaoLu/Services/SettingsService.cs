@@ -1,5 +1,4 @@
 using ShaoLu.Models;
-using ShaoLu.Services.Upload;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -71,8 +70,6 @@ public class SettingsService
             }
 
             if (settings.Upload == null) settings.Upload = new UploadSettingsModel();
-            if (UploadSecretProtection.TryUnprotect(settings.Upload.ApiKeyProtected, out string uploadKey))
-                settings.Upload.ApiKey = uploadKey;
 
             return settings;
         }

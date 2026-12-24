@@ -226,37 +226,42 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
         }
 
         [Test]
-        public void 上传地址_只允许HTTPS除本机回环()
+        public void 上传地址_内网HTTP和HTTPS都允许_不再强制Key()
         {
-            var settings = new UploadSettingsModel { ServerUrl = "https://server.example:18443/", DeviceId = "dev-1", ApiKey = "k" };
+            var settings = new UploadSettingsModel { ServerUrl = "https://server.example:18443/", DeviceId = "dev-1" };
             Assert.That(UploadConfig.TryValidate(settings, out Uri uri, out _), Is.True);
             Assert.That(uri.AbsoluteUri, Is.EqualTo("https://server.example:18443/"));
 
             settings.ServerUrl = "http://server.example:18443";
-            Assert.That(UploadConfig.TryValidate(settings, out _, out string error), Is.False);
-            Assert.That(error, Does.Contain("HTTPS"));
+            Assert.That(UploadConfig.TryValidate(settings, out _, out _), Is.True);
 
             settings.ServerUrl = "http://127.0.0.1:18443";
             Assert.That(UploadConfig.TryValidate(settings, out _, out _), Is.True);
 
             settings.ServerUrl = "https://user:pass@server.example:18443";
             Assert.That(UploadConfig.TryValidate(settings, out _, out _), Is.False);
+
+            settings.ServerUrl = "http://server.example:18443";
+            settings.DeviceId = "../bad id";
+            Assert.That(UploadConfig.TryValidate(settings, out _, out _), Is.False);
         }
 
         [Test]
-        public void 密钥_DPAPI加密后不含明文且可还原()
+        public void 设备标识_留空时自动使用计算机名且合法()
         {
-            const string key = "sls_unit_test_secret";
-            string stored = UploadSecretProtection.Protect(key);
-            Assert.That(stored, Does.Not.Contain(key));
-            Assert.That(stored, Does.StartWith("dpapi:"));
-            Assert.That(UploadSecretProtection.TryUnprotect(stored, out string plain), Is.True);
-            Assert.That(plain, Is.EqualTo(key));
-            Assert.That(UploadSecretProtection.TryUnprotect("not-a-secret", out _), Is.False);
+            var settings = new UploadSettingsModel { ServerUrl = "http://server.example:18443" };
+            Assert.That(UploadConfig.TryValidate(settings, out _, out _), Is.True);
+            string id = UploadConfig.ResolveDeviceId(settings);
+            Assert.That(id, Is.Not.Empty);
+            Assert.That(id, Is.EqualTo(UploadConfig.GetDefaultDeviceId()));
+            Assert.That(id, Does.Match("^[A-Za-z0-9][A-Za-z0-9._-]*$"));
+
+            settings.DeviceId = "  my-device  ";
+            Assert.That(UploadConfig.ResolveDeviceId(settings), Is.EqualTo("my-device"));
         }
 
         [Test]
-        public async Task 上传客户端_带鉴权头并gzip压缩_能解析逐条结果()
+        public async Task 上传客户端_不发送鉴权头并gzip压缩_能解析逐条结果()
         {
             var handler = new FakeHandler((request, body) => JsonResponse(HttpStatusCode.OK,
                 "{\"batchId\":\"b1\",\"accepted\":1,\"duplicate\":0,\"rejected\":0,\"results\":[{\"eventId\":\"e1\",\"status\":\"accepted\",\"id\":1}]}"));
@@ -279,14 +284,14 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
                 },
             };
 
-            var response = await client.IngestAsync(new Uri("https://server.example:18443"), "secret-key", batch, CancellationToken.None);
+            var response = await client.IngestAsync(new Uri("https://server.example:18443"), batch, CancellationToken.None);
             Assert.That(response.Results.Count, Is.EqualTo(1));
             Assert.That(response.Results[0].Status, Is.EqualTo("accepted"));
 
             var captured = handler.Requests.Single();
             Assert.That(captured.Method, Is.EqualTo(HttpMethod.Post));
             Assert.That(captured.Uri.AbsoluteUri, Is.EqualTo("https://server.example:18443/api/v1/ingest"));
-            Assert.That(captured.ApiKey, Is.EqualTo("secret-key"));
+            Assert.That(captured.ApiKey, Is.Null);
             Assert.That(captured.ContentEncoding, Does.Contain("gzip"));
             string json = Decompress(captured.Body);
             Assert.That(json, Does.Contain("\"clientId\":\"dev-1\""));
@@ -294,20 +299,19 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
         }
 
         [Test]
-        public void 上传客户端_服务端错误带状态与消息且不泄露Key()
+        public void 上传客户端_服务端错误带状态与消息()
         {
             var handler = new FakeHandler((request, body) => JsonResponse(HttpStatusCode.Unauthorized,
-                "{\"error\":\"unauthorized\",\"message\":\"API Key 无效\"}"));
+                "{\"error\":\"unauthorized\",\"message\":\"服务端返回未授权\"}"));
             using var client = new LogUploadClient(handler);
             var batch = new UploadBatchRequest { ClientId = "dev-1", BatchId = "b1", Records = new List<UploadRecord>() };
 
             AsyncTestDelegate act = () =>
-                client.IngestAsync(new Uri("https://server.example:18443"), "secret-key", batch, CancellationToken.None);
+                client.IngestAsync(new Uri("https://server.example:18443"), batch, CancellationToken.None);
             var ex = Assert.ThrowsAsync<UploadHttpException>(act);
             Assert.That(ex.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
             Assert.That(ex.ErrorCode, Is.EqualTo("unauthorized"));
-            Assert.That(ex.Message, Does.Contain("API Key 无效"));
-            Assert.That(ex.Message, Does.Not.Contain("secret-key"));
+            Assert.That(ex.Message, Does.Contain("服务端返回未授权"));
             Assert.That(ex.IsTransient, Is.False);
         }
 
@@ -346,7 +350,6 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
                     Enabled = true,
                     ServerUrl = "https://server.example:18443",
                     DeviceId = "dev-1",
-                    ApiKey = "secret-key",
                 },
                 HttpMessageHandler = handler,
             };
@@ -367,7 +370,7 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
                 Assert.That(outbox.CountPending(), Is.EqualTo(0));
             }
             Assert.That(handler.Requests.Count, Is.EqualTo(2));
-            Assert.That(handler.Requests[1].ApiKey, Is.EqualTo("secret-key"));
+            Assert.That(handler.Requests[1].ApiKey, Is.Null);
         }
 
         [Test]
@@ -391,7 +394,7 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
                 ExecutionLogDatabasePath = Path.Combine(_tempDir, "no-execution.db"),
                 SettingsProvider = () => new UploadSettingsModel
                 {
-                    Enabled = true, ServerUrl = "https://server.example:18443", DeviceId = "dev-1", ApiKey = "secret-key",
+                    Enabled = true, ServerUrl = "https://server.example:18443", DeviceId = "dev-1",
                 },
                 HttpMessageHandler = handler,
             };
@@ -509,7 +512,7 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
                 ExecutionLogDatabasePath = Path.Combine(_tempDir, "no-execution.db"),
                 SettingsProvider = () => new UploadSettingsModel
                 {
-                    Enabled = true, ServerUrl = "https://server.example:18443", DeviceId = "dev-1", ApiKey = "secret-key",
+                    Enabled = true, ServerUrl = "https://server.example:18443", DeviceId = "dev-1",
                 },
                 HttpMessageHandler = handler,
             };
@@ -520,7 +523,8 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
 
             var put = handler.Requests.Single(r => r.Method == HttpMethod.Put);
             Assert.That(put.Uri.AbsoluteUri, Is.EqualTo("https://server.example:18443/api/v1/files/" + sha));
-            Assert.That(put.ApiKey, Is.EqualTo("secret-key"));
+            Assert.That(put.ApiKey, Is.Null);
+            Assert.That(put.ClientId, Is.EqualTo("dev-1"));
             Assert.That(put.FileNameHeader, Is.EqualTo(Uri.EscapeDataString("screen_20261224_100001_000.png")));
             Assert.That(put.Body, Is.EqualTo(png));
 
@@ -569,7 +573,7 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
                 ExecutionLogDatabasePath = Path.Combine(_tempDir, "no-execution.db"),
                 SettingsProvider = () => new UploadSettingsModel
                 {
-                    Enabled = true, ServerUrl = "https://server.example:18443", DeviceId = "dev-1", ApiKey = "secret-key",
+                    Enabled = true, ServerUrl = "https://server.example:18443", DeviceId = "dev-1",
                 },
                 HttpMessageHandler = handler,
             };
@@ -608,7 +612,7 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
                 ExecutionLogDatabasePath = Path.Combine(_tempDir, "no-execution.db"),
                 SettingsProvider = () => new UploadSettingsModel
                 {
-                    Enabled = true, ServerUrl = "https://server.example:18443", DeviceId = "dev-1", ApiKey = "secret-key",
+                    Enabled = true, ServerUrl = "https://server.example:18443", DeviceId = "dev-1",
                 },
                 HttpMessageHandler = handler,
             };
@@ -660,6 +664,7 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
             public HttpMethod Method { get; set; }
             public Uri Uri { get; set; }
             public string ApiKey { get; set; }
+            public string ClientId { get; set; }
             public string ContentEncoding { get; set; }
             public string FileNameHeader { get; set; }
             public byte[] Body { get; set; }
@@ -681,12 +686,14 @@ INSERT INTO StepLog_Project_abc (StepUid, StepFileName, StepName, InputText, IsT
             {
                 byte[] body = request.Content == null ? Array.Empty<byte>() : await request.Content.ReadAsByteArrayAsync();
                 request.Headers.TryGetValues("X-Api-Key", out var keys);
+                request.Headers.TryGetValues("X-Client-Id", out var clientIds);
                 request.Headers.TryGetValues("X-File-Name", out var fileNames);
                 Requests.Add(new CapturedRequest
                 {
                     Method = request.Method,
                     Uri = request.RequestUri,
                     ApiKey = keys?.FirstOrDefault(),
+                    ClientId = clientIds?.FirstOrDefault(),
                     ContentEncoding = request.Content?.Headers.ContentEncoding.FirstOrDefault(),
                     FileNameHeader = fileNames?.FirstOrDefault(),
                     Body = body,

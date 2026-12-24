@@ -55,10 +55,10 @@ namespace ShaoLu.Services.Upload
         [JsonPropertyName("error")] public string Error { get; set; }
     }
 
-    public sealed class WhoAmIResponse
+    public sealed class HealthResponse
     {
-        [JsonPropertyName("deviceId")] public string DeviceId { get; set; }
-        [JsonPropertyName("name")] public string Name { get; set; }
+        [JsonPropertyName("status")] public string Status { get; set; }
+        [JsonPropertyName("version")] public string Version { get; set; }
         [JsonPropertyName("serverTime")] public string ServerTime { get; set; }
     }
 
@@ -93,7 +93,7 @@ namespace ShaoLu.Services.Upload
         }
     }
 
-    /// <summary>地址、设备标识或 API Key 未填写/格式不对；在补齐前不应发请求。</summary>
+    /// <summary>地址或设备标识格式不对；在补齐前不应发请求。</summary>
     public sealed class UploadConfigurationException : Exception
     {
         public UploadConfigurationException(string message) : base(message) { }
@@ -102,6 +102,37 @@ namespace ShaoLu.Services.Upload
     /// <summary>上传设置校验与地址规范化。</summary>
     public static class UploadConfig
     {
+        private static bool IsAsciiLetterOrDigit(char c) =>
+            (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+
+        private static bool IsValidDeviceId(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length > 64 || !IsAsciiLetterOrDigit(value[0])) return false;
+            foreach (char c in value)
+            {
+                if (!IsAsciiLetterOrDigit(c) && c != '.' && c != '_' && c != '-') return false;
+            }
+            return true;
+        }
+
+        /// <summary>设备标识未填写时取本机计算机名（只保留合法字符），只用于区分来源，不作鉴权。</summary>
+        public static string GetDefaultDeviceId()
+        {
+            string name = (Environment.MachineName ?? string.Empty).Trim();
+            var builder = new StringBuilder(name.Length);
+            foreach (char c in name)
+                builder.Append(IsAsciiLetterOrDigit(c) || c == '.' || c == '_' || c == '-' ? c : '-');
+            while (builder.Length > 0 && !IsAsciiLetterOrDigit(builder[0])) builder.Remove(0, 1);
+            string id = builder.Length == 0 ? "pc" : builder.ToString();
+            return id.Length > 64 ? id.Substring(0, 64) : id;
+        }
+
+        public static string ResolveDeviceId(UploadSettingsModel settings)
+        {
+            string configured = (settings?.DeviceId ?? string.Empty).Trim();
+            return configured.Length > 0 ? configured : GetDefaultDeviceId();
+        }
+
         public static bool TryValidate(UploadSettingsModel settings, out Uri baseUri, out string error)
         {
             baseUri = null;
@@ -121,12 +152,7 @@ namespace ShaoLu.Services.Upload
             if (!Uri.TryCreate(url, UriKind.Absolute, out Uri uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
             {
-                error = "服务器地址格式不正确，应类似 https://server:18443。";
-                return false;
-            }
-            if (uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback)
-            {
-                error = "服务器地址必须使用 HTTPS（只有本机调试可用 http://127.0.0.1 或 http://localhost）。";
+                error = "服务器地址格式不正确，应类似 http://server:18443。";
                 return false;
             }
             if (!string.IsNullOrEmpty(uri.UserInfo))
@@ -142,14 +168,9 @@ namespace ShaoLu.Services.Upload
 
             baseUri = new Uri(uri.GetLeftPart(UriPartial.Path).TrimEnd('/'), UriKind.Absolute);
 
-            if (string.IsNullOrWhiteSpace(settings.DeviceId))
+            if (!string.IsNullOrWhiteSpace(settings.DeviceId) && !IsValidDeviceId(settings.DeviceId.Trim()))
             {
-                error = "请填写设备标识（与服务端创建该设备时使用的标识一致）。";
-                return false;
-            }
-            if (string.IsNullOrWhiteSpace(settings.ApiKey))
-            {
-                error = "请填写 API Key。";
+                error = "设备标识只能包含字母、数字和 . _ -，必须以字母或数字开头，最长 64 个字符。留空则自动使用本机计算机名。";
                 return false;
             }
             return true;
@@ -172,8 +193,8 @@ namespace ShaoLu.Services.Upload
     }
 
     /// <summary>
-    /// ShaoLuServer 上传协议 v1 的 HTTP 客户端（ingest / whoami / 附件）。
-    /// 始终正常校验证书；不提供跳过证书校验的开关。API Key 只放请求头、不进 URL 和日志。
+    /// ShaoLuServer 上传协议 v1 的 HTTP 客户端（ingest / health / 附件）。
+    /// 内网 HTTP 直接上传，不需要 Key；https 时正常校验证书，不提供跳过证书校验的开关。
     /// </summary>
     public sealed class LogUploadClient : IDisposable
     {
@@ -208,7 +229,7 @@ namespace ShaoLu.Services.Upload
             catch { /* 系统不支持时按系统默认 */ }
         }
 
-        public async Task<UploadBatchResponse> IngestAsync(Uri baseUri, string apiKey, UploadBatchRequest batch,
+        public async Task<UploadBatchResponse> IngestAsync(Uri baseUri, UploadBatchRequest batch,
             CancellationToken cancellationToken)
         {
             byte[] json = JsonSerializer.SerializeToUtf8Bytes(batch, UploadJson.Options);
@@ -224,7 +245,6 @@ namespace ShaoLu.Services.Upload
             request.Content = new ByteArrayContent(compressed);
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             request.Content.Headers.ContentEncoding.Add("gzip");
-            request.Headers.TryAddWithoutValidation("X-Api-Key", apiKey);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
@@ -247,10 +267,9 @@ namespace ShaoLu.Services.Upload
             return parsed;
         }
 
-        public async Task<WhoAmIResponse> WhoAmIAsync(Uri baseUri, string apiKey, CancellationToken cancellationToken)
+        public async Task<HealthResponse> CheckHealthAsync(Uri baseUri, CancellationToken cancellationToken)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, Endpoint(baseUri, "/api/v1/whoami"));
-            request.Headers.TryAddWithoutValidation("X-Api-Key", apiKey);
+            using var request = new HttpRequestMessage(HttpMethod.Get, Endpoint(baseUri, "/health"));
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
@@ -261,13 +280,16 @@ namespace ShaoLu.Services.Upload
 
             try
             {
-                var parsed = JsonSerializer.Deserialize<WhoAmIResponse>(body, UploadJson.ResponseOptions);
-                if (parsed == null) throw new InvalidDataException("服务器返回了空响应。");
+                var parsed = JsonSerializer.Deserialize<HealthResponse>(body, UploadJson.ResponseOptions);
+                if (parsed == null || string.IsNullOrWhiteSpace(parsed.Status))
+                    throw new InvalidDataException("服务器返回了空响应。");
+                if (!string.Equals(parsed.Status, "ok", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("服务器健康检查未通过：" + parsed.Status);
                 return parsed;
             }
             catch (JsonException ex)
             {
-                throw new InvalidDataException("服务器响应不是合法的设备信息 JSON：" + ex.Message, ex);
+                throw new InvalidDataException("服务器响应不是合法的健康检查 JSON：" + ex.Message, ex);
             }
         }
 
@@ -275,7 +297,7 @@ namespace ShaoLu.Services.Upload
         /// 上传附件原始字节到 PUT /api/v1/files/{sha256}。sha256 是内容摘要（小写十六进制），
         /// 服务端会边收边算并校验；同一内容重复上传返回 existed=true。
         /// </summary>
-        public async Task<UploadFileResponse> UploadFileAsync(Uri baseUri, string apiKey, string filePath,
+        public async Task<UploadFileResponse> UploadFileAsync(Uri baseUri, string clientId, string filePath,
             string sha256, string fileName, CancellationToken cancellationToken)
         {
             if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
@@ -289,7 +311,8 @@ namespace ShaoLu.Services.Upload
                 Endpoint(baseUri, "/api/v1/files/" + sha256.ToLowerInvariant()));
             request.Content = new StreamContent(stream);
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            request.Headers.TryAddWithoutValidation("X-Api-Key", apiKey);
+            if (!string.IsNullOrWhiteSpace(clientId))
+                request.Headers.TryAddWithoutValidation("X-Client-Id", clientId);
             if (!string.IsNullOrEmpty(fileName))
             {
                 // 先 URL 编码，保证请求头里只有 ASCII；服务端解码后只作展示用。

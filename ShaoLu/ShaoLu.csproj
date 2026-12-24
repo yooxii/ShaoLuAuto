@@ -20,7 +20,7 @@
     <ApplicationRevision>0</ApplicationRevision>
     <!-- 版本号三处一致：本行 ApplicationVersion + Properties\AssemblyInfo.cs 的
          AssemblyVersion / AssemblyFileVersion。tools\build-app.ps1 每次构建都会校验。 -->
-    <ApplicationVersion>0.8.2.2613</ApplicationVersion>
+    <ApplicationVersion>0.8.2.2614</ApplicationVersion>
     <UseApplicationTrust>false</UseApplicationTrust>
     <CreateDesktopShortcut>true</CreateDesktopShortcut>
     <PublishWizardCompleted>true</PublishWizardCompleted>
@@ -135,7 +135,6 @@
       <SubType>Designer</SubType>
     </ApplicationDefinition>
     <Compile Include="Controls\MultiCropImage.cs" />
-    <Compile Include="Controls\PasswordBoxAssist.cs" />
     <Compile Include="Converters\AutomationStepJsonConverter.cs" />
     <Compile Include="Converters\ConditionModeToVisibilityConverter.cs" />
     <Compile Include="Converters\ConditionEnumToStringConverter.cs" />
@@ -212,7 +211,6 @@
     <Compile Include="Services\Upload\ScreenshotCollector.cs" />
     <Compile Include="Services\Upload\UploadDiagnostics.cs" />
     <Compile Include="Services\Upload\UploadOutbox.cs" />
-    <Compile Include="Services\Upload\UploadSecretProtection.cs" />
     <Compile Include="Services\Upload\UploadTime.cs" />
     <Compile Include="Services\IUserService.cs" />
     <Compile Include="Services\UserService.cs" />

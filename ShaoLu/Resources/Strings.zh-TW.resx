@@ -2962,7 +2962,7 @@
     <value>伺服器位址</value>
   </data>
   <data name="Settings_UploadServerUrlHint" xml:space="preserve">
-    <value>例如 https://server:18443（只有本機偵錯可用 http://127.0.0.1 或 http://localhost）</value>
+    <value>例如 http://192.168.1.10:18443。內網使用 HTTP 即可，不需要憑證或 API Key；裝置來源會自動用本機電腦名稱區分。</value>
   </data>
   <data name="Settings_UploadDeviceId" xml:space="preserve">
     <value>裝置識別碼</value>
@@ -2983,7 +2983,7 @@
     <value>正在測試連線…</value>
   </data>
   <data name="Settings_UploadTestOk" xml:space="preserve">
-    <value>連線成功：裝置 {0}（{1}）</value>
+    <value>連線成功：伺服器版本 {0}</value>
   </data>
   <data name="Settings_UploadTestFailed" xml:space="preserve">
     <value>連線失敗：{0}</value>

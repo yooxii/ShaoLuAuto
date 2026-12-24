@@ -20,18 +20,11 @@ namespace ShaoLu.Models
         /// <summary>是否启用后台上传</summary>
         public bool Enabled { get; set; } = false;
 
-        /// <summary>服务器基础地址，例如 https://server:18443（本机调试可用 http://127.0.0.1）</summary>
+        /// <summary>服务器基础地址，例如 http://192.168.1.10:18443（也兼容 https）。</summary>
         public string ServerUrl { get; set; } = string.Empty;
 
-        /// <summary>服务端分配的设备标识</summary>
+        /// <summary>设备标识（可选）；为空时自动使用本机计算机名，仅用于区分来源，不作为鉴权凭证。</summary>
         public string DeviceId { get; set; } = string.Empty;
-
-        /// <summary>API Key 的 DPAPI 密文（仅当前 Windows 用户可解密），不保存明文</summary>
-        public string ApiKeyProtected { get; set; } = string.Empty;
-
-        /// <summary>运行时解密后的 API Key；只存在内存里，不写入 settings.json</summary>
-        [JsonIgnore]
-        public string ApiKey { get; set; } = string.Empty;
     }
 
     /// <summary>程序自动更新设置（检查共享目录的 update.json）</summary>

@@ -2962,7 +2962,7 @@
     <value>服务器地址</value>
   </data>
   <data name="Settings_UploadServerUrlHint" xml:space="preserve">
-    <value>例如 https://server:18443（只有本机调试可用 http://127.0.0.1 或 http://localhost）</value>
+    <value>例如 http://192.168.1.10:18443。内网使用 HTTP 即可，不需要证书或 API Key；设备来源会自动用本机计算机名区分。</value>
   </data>
   <data name="Settings_UploadDeviceId" xml:space="preserve">
     <value>设备标识</value>
@@ -2983,7 +2983,7 @@
     <value>正在测试连接…</value>
   </data>
   <data name="Settings_UploadTestOk" xml:space="preserve">
-    <value>连接成功：设备 {0}（{1}）</value>
+    <value>连接成功：服务器版本 {0}</value>
   </data>
   <data name="Settings_UploadTestFailed" xml:space="preserve">
     <value>连接失败：{0}</value>

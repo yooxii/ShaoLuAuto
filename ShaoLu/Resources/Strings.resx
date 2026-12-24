@@ -2953,7 +2953,7 @@ Restart the application now to finish updating?</value>
     <value>Server address</value>
   </data>
   <data name="Settings_UploadServerUrlHint" xml:space="preserve">
-    <value>For example https://server:18443 (http://127.0.0.1 or http://localhost is allowed for local testing only).</value>
+    <value>For example http://192.168.1.10:18443. On the trusted LAN, HTTP is enough; no certificate or API Key is needed. The computer name is used automatically to tell sources apart.</value>
   </data>
   <data name="Settings_UploadDeviceId" xml:space="preserve">
     <value>Device ID</value>
@@ -2974,7 +2974,7 @@ Restart the application now to finish updating?</value>
     <value>Testing connection...</value>
   </data>
   <data name="Settings_UploadTestOk" xml:space="preserve">
-    <value>Connected: device {0} ({1})</value>
+    <value>Connected: server version {0}</value>
   </data>
   <data name="Settings_UploadTestFailed" xml:space="preserve">
     <value>Connection failed: {0}</value>

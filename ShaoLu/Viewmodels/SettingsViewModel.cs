@@ -204,32 +204,22 @@ namespace ShaoLu.Viewmodels
     {
         private bool _enabled;
         private string _serverUrl = string.Empty;
-        private string _deviceId = string.Empty;
-        private string _apiKey = string.Empty;
         private string _statusText = string.Empty;
 
         public bool Enabled { get => _enabled; set => SetProperty(ref _enabled, value); }
         public string ServerUrl { get => _serverUrl; set => SetProperty(ref _serverUrl, value); }
-        public string DeviceId { get => _deviceId; set => SetProperty(ref _deviceId, value); }
-        public string ApiKey { get => _apiKey; set => SetProperty(ref _apiKey, value); }
         public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
 
         public UploadSettingsViewModel(UploadSettingsModel model)
         {
             Enabled = model.Enabled;
             ServerUrl = model.ServerUrl ?? string.Empty;
-            DeviceId = model.DeviceId ?? string.Empty;
-            if (UploadSecretProtection.TryUnprotect(model.ApiKeyProtected, out string plain))
-                ApiKey = plain;
         }
 
         public void ApplyTo(UploadSettingsModel model)
         {
             model.Enabled = Enabled;
             model.ServerUrl = (ServerUrl ?? string.Empty).Trim();
-            model.DeviceId = (DeviceId ?? string.Empty).Trim();
-            model.ApiKeyProtected = UploadSecretProtection.Protect(ApiKey ?? string.Empty);
-            model.ApiKey = ApiKey ?? string.Empty;
         }
 
         [RelayCommand]
@@ -238,20 +228,12 @@ namespace ShaoLu.Viewmodels
             StatusText = LanguageService.GetLocalizedString("Settings_UploadTesting", "正在测试连接…");
             try
             {
-                var result = await LogUploadService.Instance.TestConnectionAsync(ServerUrl, DeviceId, ApiKey);
+                var result = await LogUploadService.Instance.TestConnectionAsync(ServerUrl);
                 if (result.Ok)
                 {
                     StatusText = string.Format(
-                        LanguageService.GetLocalizedString("Settings_UploadTestOk", "连接成功：设备 {0}（{1}）"),
-                        string.IsNullOrWhiteSpace(result.DeviceId) ? DeviceId : result.DeviceId,
+                        LanguageService.GetLocalizedString("Settings_UploadTestOk", "连接成功：服务器版本 {0}"),
                         string.IsNullOrWhiteSpace(result.DeviceName) ? "-" : result.DeviceName);
-                }
-                else if (result.Error == "MISMATCH")
-                {
-                    StatusText = string.Format(
-                        LanguageService.GetLocalizedString("Settings_UploadDeviceMismatch",
-                            "API Key 属于设备「{0}」，与填写的设备标识「{1}」不一致。"),
-                        result.DeviceId, (DeviceId ?? string.Empty).Trim());
                 }
                 else
                 {

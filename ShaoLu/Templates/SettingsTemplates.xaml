@@ -21,17 +21,6 @@
                     <TextBlock Text="{lex:Loc Settings_UploadServerUrlHint}" Foreground="Gray" FontSize="11"
                                TextWrapping="Wrap" Margin="0,0,0,8"/>
 
-                    <TextBlock Text="{lex:Loc Settings_UploadDeviceId}" Margin="0,2,0,2"/>
-                    <TextBox Text="{Binding DeviceId, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,2"/>
-                    <TextBlock Text="{lex:Loc Settings_UploadDeviceIdHint}" Foreground="Gray" FontSize="11"
-                               TextWrapping="Wrap" Margin="0,0,0,8"/>
-
-                    <TextBlock Text="{lex:Loc Settings_UploadApiKey}" Margin="0,2,0,2"/>
-                    <PasswordBox controls:PasswordBoxAssist.BoundPassword="{Binding ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 Margin="0,0,0,2"/>
-                    <TextBlock Text="{lex:Loc Settings_UploadApiKeyHint}" Foreground="Gray" FontSize="11"
-                               TextWrapping="Wrap" Margin="0,0,0,8"/>
-
                     <StackPanel Orientation="Horizontal" Margin="0,2,0,6">
                         <Button Content="{lex:Loc Settings_UploadTest}" Command="{Binding TestConnectionCommand}"
                                 MinWidth="96" Height="28"/>

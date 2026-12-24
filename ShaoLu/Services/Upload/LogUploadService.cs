@@ -226,6 +226,7 @@ namespace ShaoLu.Services.Upload
             UploadSettingsModel settings = _options.SettingsProvider?.Invoke() ?? new UploadSettingsModel();
             if (!UploadConfig.TryValidate(settings, out Uri baseUri, out string configError))
                 throw new UploadConfigurationException(configError);
+            string clientId = UploadConfig.ResolveDeviceId(settings);
 
             using var outbox = new UploadOutbox(_options.OutboxPath);
             outbox.Initialize();
@@ -288,7 +289,7 @@ namespace ShaoLu.Services.Upload
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    UploadFileResponse uploaded = await _client.UploadFileAsync(baseUri, settings.ApiKey,
+                    UploadFileResponse uploaded = await _client.UploadFileAsync(baseUri, clientId,
                         screenshot.FullPath, screenshot.Sha256, screenshot.FileName, cancellationToken)
                         .ConfigureAwait(false);
                     string fileId = string.IsNullOrWhiteSpace(uploaded.FileId) ? screenshot.Sha256 : uploaded.FileId;
@@ -324,7 +325,7 @@ namespace ShaoLu.Services.Upload
 
                 var request = new UploadBatchRequest
                 {
-                    ClientId = settings.DeviceId.Trim(),
+                    ClientId = clientId,
                     DeviceName = Environment.MachineName,
                     AppVersion = GetAppVersion(),
                     BatchId = Guid.NewGuid().ToString("N"),
@@ -332,7 +333,7 @@ namespace ShaoLu.Services.Upload
                     Records = records.Select(ToUploadRecord).ToList(),
                 };
 
-                var response = await _client.IngestAsync(baseUri, settings.ApiKey, request, cancellationToken)
+                var response = await _client.IngestAsync(baseUri, request, cancellationToken)
                     .ConfigureAwait(false);
 
                 var map = new Dictionary<string, UploadRecordResult>(StringComparer.Ordinal);
@@ -465,16 +466,14 @@ namespace ShaoLu.Services.Upload
             }
         }
 
-        /// <summary>设置页「测试连接」：校验地址后调用 whoami，核对 Key 对应的设备。</summary>
-        public async Task<UploadConnectionTestResult> TestConnectionAsync(string serverUrl, string deviceId, string apiKey,
+        /// <summary>设置页「测试连接」：校验地址后调用服务端健康检查。</summary>
+        public async Task<UploadConnectionTestResult> TestConnectionAsync(string serverUrl,
             CancellationToken cancellationToken = default)
         {
             LogUploadClient.EnableModernTls();
             var candidate = new UploadSettingsModel
             {
                 ServerUrl = serverUrl,
-                DeviceId = deviceId,
-                ApiKey = apiKey,
                 Enabled = true,
             };
             if (!UploadConfig.TryValidate(candidate, out Uri baseUri, out string error))
@@ -482,20 +481,9 @@ namespace ShaoLu.Services.Upload
 
             try
             {
-                WhoAmIResponse who = await _client.WhoAmIAsync(baseUri, apiKey,
+                HealthResponse health = await _client.CheckHealthAsync(baseUri,
                     cancellationToken).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(who.DeviceId) &&
-                    !string.Equals(who.DeviceId, deviceId.Trim(), StringComparison.Ordinal))
-                {
-                    return new UploadConnectionTestResult
-                    {
-                        Ok = false,
-                        DeviceId = who.DeviceId,
-                        DeviceName = who.Name,
-                        Error = "MISMATCH",
-                    };
-                }
-                return new UploadConnectionTestResult { Ok = true, DeviceId = who.DeviceId, DeviceName = who.Name };
+                return new UploadConnectionTestResult { Ok = true, DeviceName = health.Version };
             }
             catch (OperationCanceledException)
             {

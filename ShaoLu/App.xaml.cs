@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using OfficeOpenXml;
 using ShaoLu.Services;
+using ShaoLu.Services.Upload;
 using ShaoLu.Viewmodels;
 using ShaoLu.Viewmodels.AutomationStep;
 using System;
@@ -30,6 +31,7 @@ namespace ShaoLu
                 DispatcherUnhandledException += (s, args) =>
                 {
                     Logger.Error(args.Exception, "Unhandled UI exception");
+                    LogUploadService.Instance.EnqueueCrash(args.Exception, "DispatcherUnhandledException");
                     try
                     {
                         MessageBox.Show(args.Exception.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -38,10 +40,14 @@ namespace ShaoLu
                     args.Handled = true;
                 };
                 AppDomain.CurrentDomain.UnhandledException += (s, args) =>
+                {
                     Logger.Fatal(args.ExceptionObject as Exception, "Unhandled AppDomain exception");
+                    LogUploadService.Instance.EnqueueCrash(args.ExceptionObject as Exception, "AppDomainUnhandledException");
+                };
                 TaskScheduler.UnobservedTaskException += (s, args) =>
                 {
                     Logger.Error(args.Exception, "Unobserved task exception");
+                    LogUploadService.Instance.EnqueueCrash(args.Exception, "UnobservedTaskException");
                     args.SetObserved();
                 };
 
@@ -81,6 +87,10 @@ namespace ShaoLu
                 MainWindow = mainWindow;
                 mainWindow.Show();
 
+                // 日志上传：后台增量采集并发送到 ShaoLuServer；未启用时只空转等待，设置保存后立即生效
+                Logger.Info("Log upload service: starting in background.");
+                LogUploadService.Instance.Start();
+
                 // 5. 应用全局字体设置
                 SettingsWindowViewModel.ApplyGlobalFont(Utils.SingletonLocator.Settings.App.WindowFont);
 
@@ -113,6 +123,9 @@ namespace ShaoLu
         protected override void OnExit(ExitEventArgs e)
         {
             Logger.Info("Program exit...");
+
+            try { LogUploadService.Instance.StopAsync().GetAwaiter().GetResult(); }
+            catch (Exception ex) { Logger.Warn(ex, "Log upload service: stop failed"); }
 
             // 复用中的扫码窗口要在退出前真正关掉，别让隐藏窗口把进程挂着
             try { Views.WindowScanCode.Shutdown(); } catch { }

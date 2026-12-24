@@ -1,4 +1,4 @@
-﻿<Window x:Class="ShaoLu.Views.WindowSettings"
+<Window x:Class="ShaoLu.Views.WindowSettings"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -63,6 +63,12 @@
                 
                 <!-- Step 设置区域 -->
                 <ContentControl Content="{Binding Categories[1].ViewModel}"/>
+
+                <!-- 分隔线 -->
+                <Separator Margin="0,16"/>
+
+                <!-- 日志上传设置区域 -->
+                <ContentControl Content="{Binding Categories[2].ViewModel}"/>
             </StackPanel>
         </ScrollViewer>
 

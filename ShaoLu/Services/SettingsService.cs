@@ -1,4 +1,5 @@
-﻿using ShaoLu.Models;
+using ShaoLu.Models;
+using ShaoLu.Services.Upload;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -68,6 +69,10 @@ public class SettingsService
                     Logger.Warn(ex, "Migrate settings from {0} failed", path);
                 }
             }
+
+            if (settings.Upload == null) settings.Upload = new UploadSettingsModel();
+            if (UploadSecretProtection.TryUnprotect(settings.Upload.ApiKeyProtected, out string uploadKey))
+                settings.Upload.ApiKey = uploadKey;
 
             return settings;
         }

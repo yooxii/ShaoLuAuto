@@ -2952,4 +2952,46 @@ Restart the application now to finish updating?</value>
   <data name="Ext_DownloadFailed" xml:space="preserve">
     <value>Failed to download OCR extension: {0}</value>
   </data>
+  <data name="Settings_Upload" xml:space="preserve">
+    <value>Log Upload</value>
+  </data>
+  <data name="Settings_UploadEnabled" xml:space="preserve">
+    <value>Enable log upload</value>
+  </data>
+  <data name="Settings_UploadServerUrl" xml:space="preserve">
+    <value>Server address</value>
+  </data>
+  <data name="Settings_UploadServerUrlHint" xml:space="preserve">
+    <value>For example https://server:18443 (http://127.0.0.1 or http://localhost is allowed for local testing only).</value>
+  </data>
+  <data name="Settings_UploadDeviceId" xml:space="preserve">
+    <value>Device ID</value>
+  </data>
+  <data name="Settings_UploadDeviceIdHint" xml:space="preserve">
+    <value>Assigned by the server administrator; it must match the device bound to the API Key.</value>
+  </data>
+  <data name="Settings_UploadApiKey" xml:space="preserve">
+    <value>API Key</value>
+  </data>
+  <data name="Settings_UploadApiKeyHint" xml:space="preserve">
+    <value>Stored only on this computer, encrypted for the current Windows user; never written to projects or logs.</value>
+  </data>
+  <data name="Settings_UploadTest" xml:space="preserve">
+    <value>Test connection</value>
+  </data>
+  <data name="Settings_UploadTesting" xml:space="preserve">
+    <value>Testing connection...</value>
+  </data>
+  <data name="Settings_UploadTestOk" xml:space="preserve">
+    <value>Connected: device {0} ({1})</value>
+  </data>
+  <data name="Settings_UploadTestFailed" xml:space="preserve">
+    <value>Connection failed: {0}</value>
+  </data>
+  <data name="Settings_UploadDeviceMismatch" xml:space="preserve">
+    <value>The API Key belongs to device "{0}", which does not match the Device ID "{1}".</value>
+  </data>
+  <data name="Settings_UploadScopeHint" xml:space="preserve">
+    <value>When enabled, program logs, execution records and crash information are uploaded in the background. If the network or server is unavailable, records wait in a local outbox and are retried automatically; upload failures never block normal work.</value>
+  </data>
 </root>

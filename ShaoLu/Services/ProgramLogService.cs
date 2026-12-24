@@ -236,7 +236,7 @@ namespace ShaoLu.Services
         }
 
         /// <summary>解析一行日志；不符合「时间 | 等级 | 记录器 | 内容」格式时返回 false</summary>
-        private static bool TryParseLine(string line, out ProgramLogEntry entry)
+        public static bool TryParseLine(string line, out ProgramLogEntry entry)
         {
             entry = null;
             if (string.IsNullOrWhiteSpace(line))

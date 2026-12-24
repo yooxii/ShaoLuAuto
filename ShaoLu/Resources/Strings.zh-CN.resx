@@ -2952,4 +2952,46 @@
   <data name="Ext_DownloadFailed" xml:space="preserve">
     <value>下载 OCR 扩展失败：{0}</value>
   </data>
+  <data name="Settings_Upload" xml:space="preserve">
+    <value>日志上传</value>
+  </data>
+  <data name="Settings_UploadEnabled" xml:space="preserve">
+    <value>启用日志上传</value>
+  </data>
+  <data name="Settings_UploadServerUrl" xml:space="preserve">
+    <value>服务器地址</value>
+  </data>
+  <data name="Settings_UploadServerUrlHint" xml:space="preserve">
+    <value>例如 https://server:18443（只有本机调试可用 http://127.0.0.1 或 http://localhost）</value>
+  </data>
+  <data name="Settings_UploadDeviceId" xml:space="preserve">
+    <value>设备标识</value>
+  </data>
+  <data name="Settings_UploadDeviceIdHint" xml:space="preserve">
+    <value>由服务器管理员分配，必须与 API Key 绑定的设备一致</value>
+  </data>
+  <data name="Settings_UploadApiKey" xml:space="preserve">
+    <value>API Key</value>
+  </data>
+  <data name="Settings_UploadApiKeyHint" xml:space="preserve">
+    <value>仅保存在本机当前 Windows 用户下并加密，不会写入工程文件或日志</value>
+  </data>
+  <data name="Settings_UploadTest" xml:space="preserve">
+    <value>测试连接</value>
+  </data>
+  <data name="Settings_UploadTesting" xml:space="preserve">
+    <value>正在测试连接…</value>
+  </data>
+  <data name="Settings_UploadTestOk" xml:space="preserve">
+    <value>连接成功：设备 {0}（{1}）</value>
+  </data>
+  <data name="Settings_UploadTestFailed" xml:space="preserve">
+    <value>连接失败：{0}</value>
+  </data>
+  <data name="Settings_UploadDeviceMismatch" xml:space="preserve">
+    <value>API Key 属于设备「{0}」，与填写的设备标识「{1}」不一致。</value>
+  </data>
+  <data name="Settings_UploadScopeHint" xml:space="preserve">
+    <value>开启后会在后台上传程序日志、执行记录与崩溃信息。网络或服务器不可用时先存入本机待发队列，恢复后自动补传；上传失败不影响正常操作。</value>
+  </data>
 </root>

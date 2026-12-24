@@ -1,7 +1,8 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ShaoLu.Models;
 using ShaoLu.Services;
+using ShaoLu.Services.Upload;
 using ShaoLu.Utils;
 using ShaoLu.Views;
 using System;
@@ -198,6 +199,75 @@ namespace ShaoLu.Viewmodels
     }
 
     // ===== 设置窗口主 ViewModel =====
+    // ===== 日志上传设置 ViewModel =====
+    public partial class UploadSettingsViewModel : ObservableObject
+    {
+        private bool _enabled;
+        private string _serverUrl = string.Empty;
+        private string _deviceId = string.Empty;
+        private string _apiKey = string.Empty;
+        private string _statusText = string.Empty;
+
+        public bool Enabled { get => _enabled; set => SetProperty(ref _enabled, value); }
+        public string ServerUrl { get => _serverUrl; set => SetProperty(ref _serverUrl, value); }
+        public string DeviceId { get => _deviceId; set => SetProperty(ref _deviceId, value); }
+        public string ApiKey { get => _apiKey; set => SetProperty(ref _apiKey, value); }
+        public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
+
+        public UploadSettingsViewModel(UploadSettingsModel model)
+        {
+            Enabled = model.Enabled;
+            ServerUrl = model.ServerUrl ?? string.Empty;
+            DeviceId = model.DeviceId ?? string.Empty;
+            if (UploadSecretProtection.TryUnprotect(model.ApiKeyProtected, out string plain))
+                ApiKey = plain;
+        }
+
+        public void ApplyTo(UploadSettingsModel model)
+        {
+            model.Enabled = Enabled;
+            model.ServerUrl = (ServerUrl ?? string.Empty).Trim();
+            model.DeviceId = (DeviceId ?? string.Empty).Trim();
+            model.ApiKeyProtected = UploadSecretProtection.Protect(ApiKey ?? string.Empty);
+            model.ApiKey = ApiKey ?? string.Empty;
+        }
+
+        [RelayCommand]
+        private async Task TestConnectionAsync()
+        {
+            StatusText = LanguageService.GetLocalizedString("Settings_UploadTesting", "正在测试连接…");
+            try
+            {
+                var result = await LogUploadService.Instance.TestConnectionAsync(ServerUrl, DeviceId, ApiKey);
+                if (result.Ok)
+                {
+                    StatusText = string.Format(
+                        LanguageService.GetLocalizedString("Settings_UploadTestOk", "连接成功：设备 {0}（{1}）"),
+                        string.IsNullOrWhiteSpace(result.DeviceId) ? DeviceId : result.DeviceId,
+                        string.IsNullOrWhiteSpace(result.DeviceName) ? "-" : result.DeviceName);
+                }
+                else if (result.Error == "MISMATCH")
+                {
+                    StatusText = string.Format(
+                        LanguageService.GetLocalizedString("Settings_UploadDeviceMismatch",
+                            "API Key 属于设备「{0}」，与填写的设备标识「{1}」不一致。"),
+                        result.DeviceId, (DeviceId ?? string.Empty).Trim());
+                }
+                else
+                {
+                    StatusText = string.Format(
+                        LanguageService.GetLocalizedString("Settings_UploadTestFailed", "连接失败：{0}"),
+                        result.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                StatusText = string.Format(
+                    LanguageService.GetLocalizedString("Settings_UploadTestFailed", "连接失败：{0}"), ex.Message);
+            }
+        }
+    }
+
     public partial class SettingsWindowViewModel : ObservableObject
     {
         private SettingsCategory _selectedCategory;
@@ -246,6 +316,15 @@ namespace ShaoLu.Viewmodels
             Categories.Add(appNode);
             Categories.Add(stepNode);
 
+            var uploadNode = new SettingsCategory
+            {
+                Title = LanguageService.GetLocalizedString("Settings_Upload", "日志上传"),
+                ViewModel = new UploadSettingsViewModel(Settings.Upload ?? new UploadSettingsModel()),
+                IsExpanded = true,
+                SectionKey = "Upload"
+            };
+            Categories.Add(uploadNode);
+
             SelectedCategory = appNode;
         }
 
@@ -253,6 +332,8 @@ namespace ShaoLu.Viewmodels
         [RelayCommand]
         private async Task SaveAsync()
         {
+            if (Settings.Upload == null) Settings.Upload = new UploadSettingsModel();
+
             // 将 ViewModel 的值回写到模型
             foreach (var cat in Categories)
             {
@@ -260,9 +341,12 @@ namespace ShaoLu.Viewmodels
                     appVm.ApplyTo(Settings.App);
                 else if (cat.ViewModel is StepSettingsViewModel stepVm)
                     stepVm.ApplyTo(Settings.Step);
+                else if (cat.ViewModel is UploadSettingsViewModel uploadVm)
+                    uploadVm.ApplyTo(Settings.Upload);
             }
 
-            await SettingsService.SaveAsync(Settings);
+            bool saved = await SettingsService.SaveAsync(Settings);
+            if (saved) LogUploadService.Instance.NotifySettingsChanged();
             ApplyWindowSettings();
 
             // 可以在这里添加保存成功的提示或关闭窗口逻辑

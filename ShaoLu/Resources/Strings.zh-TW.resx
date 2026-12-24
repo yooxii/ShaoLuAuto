@@ -2952,4 +2952,46 @@
   <data name="Ext_DownloadFailed" xml:space="preserve">
     <value>下載 OCR 擴充失敗：{0}</value>
   </data>
+  <data name="Settings_Upload" xml:space="preserve">
+    <value>日誌上傳</value>
+  </data>
+  <data name="Settings_UploadEnabled" xml:space="preserve">
+    <value>啟用日誌上傳</value>
+  </data>
+  <data name="Settings_UploadServerUrl" xml:space="preserve">
+    <value>伺服器位址</value>
+  </data>
+  <data name="Settings_UploadServerUrlHint" xml:space="preserve">
+    <value>例如 https://server:18443（只有本機偵錯可用 http://127.0.0.1 或 http://localhost）</value>
+  </data>
+  <data name="Settings_UploadDeviceId" xml:space="preserve">
+    <value>裝置識別碼</value>
+  </data>
+  <data name="Settings_UploadDeviceIdHint" xml:space="preserve">
+    <value>由伺服器管理員分配，必須與 API Key 綁定的裝置一致</value>
+  </data>
+  <data name="Settings_UploadApiKey" xml:space="preserve">
+    <value>API Key</value>
+  </data>
+  <data name="Settings_UploadApiKeyHint" xml:space="preserve">
+    <value>僅儲存在本機目前 Windows 使用者下並加密，不會寫入專案檔或日誌</value>
+  </data>
+  <data name="Settings_UploadTest" xml:space="preserve">
+    <value>測試連線</value>
+  </data>
+  <data name="Settings_UploadTesting" xml:space="preserve">
+    <value>正在測試連線…</value>
+  </data>
+  <data name="Settings_UploadTestOk" xml:space="preserve">
+    <value>連線成功：裝置 {0}（{1}）</value>
+  </data>
+  <data name="Settings_UploadTestFailed" xml:space="preserve">
+    <value>連線失敗：{0}</value>
+  </data>
+  <data name="Settings_UploadDeviceMismatch" xml:space="preserve">
+    <value>API Key 屬於裝置「{0}」，與填寫的裝置識別碼「{1}」不一致。</value>
+  </data>
+  <data name="Settings_UploadScopeHint" xml:space="preserve">
+    <value>開啟後會在背景上傳程式日誌、執行記錄與當機資訊。網路或伺服器無法使用時先存入本機待發佇列，恢復後自動補傳；上傳失敗不影響正常操作。</value>
+  </data>
 </root>
